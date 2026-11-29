@@ -10,7 +10,8 @@ Working definitions. They change as the spec settles; `docs/spec/` wins where th
 | Epic | An optional parent of tickets. Usually mirrors a Jira epic. |
 | Thread | A T3 thread or Claude Code session that works on a topic. Has its own status when its topic has several threads. |
 | Spec | A document an agent writes inside a topic; contains tasks. Stored in the project repo, linked from Axiom. |
-| Task | A unit of work inside a spec (for example a spec milestone row). Lives in the spec file; Axiom does not model tasks yet. |
+| Task | A unit of work inside a topic, usually a row of a spec or plan (`S7`, `KC3`). Stored in Axiom with a status, dependencies and an optional size (`XS`–`XL`, relative effort); the spec file refers to it by key. See `docs/spec/01-tracker.md`, Tasks. |
+| Ticket page, epic page | The web pages (`/ticket/<slug>`, `/epic/<slug>`) that show a ticket or epic, its status and parents, and the topics under it. Reached from the rail's Tickets & epics section and from parent chips. |
 | Artifact | Something an agent produces for the owner to look at, such as an .html report. Tied to a topic. |
 | Status | One of `idle`, `wip`, `hitl`, `monitoring`, `blocked`, `review`, `done`, `stale`, `error`. |
 | HITL | Human in the loop: the status for "a human is required". |

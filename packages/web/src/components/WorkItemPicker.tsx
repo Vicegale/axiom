@@ -250,6 +250,7 @@ function NewWorkItemForm({
         id={`${id}-t`}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
+        placeholder={kind === "ticket" ? "e.g. Login flow" : "e.g. Platform"}
         required
         // biome-ignore lint/a11y/noAutofocus: the dialog opened to type this
         autoFocus
@@ -260,6 +261,7 @@ function NewWorkItemForm({
         className="mono"
         value={effectiveSlug}
         onChange={(e) => setSlug(e.target.value)}
+        placeholder="From the title"
         pattern="[a-z0-9]+(-[a-z0-9]+)*"
         title="Lowercase kebab-case: a-z, 0-9, single dashes"
         required

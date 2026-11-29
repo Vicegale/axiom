@@ -380,7 +380,9 @@ function TopicRows({
     <ul className="wi-topics">
       {topics.map((t) => (
         <li key={t.slug} className={`wi-topic${t.views.includes("closed") ? " is-closed" : ""}`}>
-          <StatusPill status={t.status} />
+          <span className="wi-topic-st">
+            <StatusPill status={t.status} />
+          </span>
           <div className="wi-topic-main">
             <Link href={hrefs.topic(t.slug)} className="wi-topic-t">
               {t.title}

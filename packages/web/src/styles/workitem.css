@@ -34,7 +34,8 @@ a.wi-jira:hover { text-decoration-color: currentColor; }
   padding: 0.4375rem 0.25rem; border-bottom: 1px solid var(--line);
 }
 .wi-topic:last-child { border-bottom: 0; }
-.wi-topic > .pill { flex: none; min-width: 4.75rem; justify-content: flex-start; }
+/* A fixed column so titles line up; the pill keeps its natural width inside it. */
+.wi-topic-st { flex: none; width: 5.5rem; }
 .wi-topic-main { display: flex; align-items: baseline; gap: 0.625rem; flex: 1; min-width: 0; }
 .wi-topic-t { flex: none; max-width: 60%; font-size: 0.8125rem; color: var(--text); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wi-topic-t:hover { text-decoration: underline; text-underline-offset: 0.1875rem; }
@@ -58,5 +59,6 @@ a.wi-jira:hover { text-decoration-color: currentColor; }
 @media (max-width: 40rem) {
   .wi-topic { flex-wrap: wrap; }
   .wi-topic-main { flex-basis: 100%; order: 2; flex-direction: column; gap: 0.125rem; }
-  .wi-topic-t { max-width: 100%; }
+  .wi-topic-t, .wi-topic-note { max-width: 100%; }
+  .wi-topic-st { width: auto; }
 }
