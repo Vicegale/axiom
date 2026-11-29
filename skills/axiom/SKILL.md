@@ -56,16 +56,19 @@ Write an entry when something is worth keeping. **One kind per entry**: split a 
 
 ## 3. Tasks
 
-When you write a plan or spec with steps, record the steps as tasks in Axiom (the spec file refers to them by key; Axiom is where their status lives).
+When you write a plan or spec with steps, record the steps as tasks in Axiom (the spec file refers to them by key; Axiom is where their status lives). **Give every task a size** when you add it.
 
 ```sh
-axiom task add S1 "Core database" --spec docs/plan/v1.md --done-when "tests pass"
-axiom task add S2 "CLI" --spec docs/plan/v1.md --after S1     # S2 waits on S1
+axiom task add S1 "Core database" --spec docs/plan/v1.md --size M --done-when "tests pass"
+axiom task add S2 "CLI" --spec docs/plan/v1.md --size S --after S1     # S2 waits on S1
 axiom task depend S6 --on S3 --on S4                          # more dependencies
 axiom task list                                               # key, status, title, waits on
 axiom thread task S2                                          # this thread now works on S2
 axiom task status S2 done                                     # or blocked / to do
+axiom task size S2 L                                          # resize (or `none`)
 ```
+
+- Sizes are relative effort, not time: `XS` a trivial edit (a label, a constant), `S` a small contained change in one place, `M` a typical slice (a feature across a few files, with tests), `L` a large slice touching several areas, `XL` several sessions (split it if you can). Put the size in the spec's table too when it has one.
 
 - Statuses: `to do`, `wip`, `blocked`, `done`. A task becomes `wip` by itself while a thread that names it is working; you set `done` or `blocked`.
 - Dependencies stay within the topic; cycles are rejected.
