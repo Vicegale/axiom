@@ -1,6 +1,12 @@
 import { useCallback, useMemo } from "react";
-import { api, type NewMemoryBody, type Settings } from "../api";
-import type { TaskStatus } from "../lib/domain";
+import {
+  api,
+  type NewMemoryBody,
+  type ParentKind,
+  type Settings,
+  type WorkItemChanges,
+} from "../api";
+import type { TaskSize, TaskStatus, TopicStatus, WorkItemStatus } from "../lib/domain";
 import { useAxiom } from "./DataProvider";
 
 /** The owner's writes. Each reports a failure to the banner and asks for a refetch. */
@@ -35,6 +41,21 @@ export function useActions() {
       dismissStalePrompt: (slug: string) => run(() => api.dismissStalePrompt(slug)),
       setTaskStatus: (slug: string, key: string, status: TaskStatus) =>
         run(() => api.setTaskStatus(slug, key, status)),
+      setTaskSize: (slug: string, key: string, size: TaskSize | null) =>
+        run(() => api.setTaskSize(slug, key, size)),
+      setTopicStatus: (slug: string, status: TopicStatus) =>
+        run(() => api.setTopicStatus(slug, status)),
+      addParent: (slug: string, kind: ParentKind, parent: string) =>
+        run(() => api.addParent(slug, kind, parent)),
+      removeParent: (slug: string, kind: ParentKind, parent: string) =>
+        run(() => api.removeParent(slug, kind, parent)),
+      updateWorkItem: (kind: ParentKind, slug: string, changes: WorkItemChanges) =>
+        run(() => api.updateWorkItem(kind, slug, changes)),
+      setWorkItemStatus: (kind: ParentKind, slug: string, status: WorkItemStatus) =>
+        run(() => api.setWorkItemStatus(kind, slug, status)),
+      addTicketEpic: (ticket: string, epic: string) => run(() => api.addTicketEpic(ticket, epic)),
+      removeTicketEpic: (ticket: string, epic: string) =>
+        run(() => api.removeTicketEpic(ticket, epic)),
       confirmMonitor: (id: number) => run(() => api.confirmMonitor(id)),
       deleteEntry: (id: number) => run(() => api.deleteEntry(id)),
       answerSteward: (id: number, text: string) => run(() => api.answerStewardItem(id, text)),

@@ -7,12 +7,14 @@ import { Glyph } from "./Glyph";
 interface Props {
   nodes: readonly TreeNode[];
   selected: string | undefined;
+  /** The ticket or epic page on screen, as `ticket:<slug>` / `epic:<slug>`. */
+  current?: string;
   onOpen: (slug: string) => void;
 }
 
 /** Epics, then tickets, then topics; Jira-owned epics and tickets show their key, Jira status
  *  and a lock. */
-export function Tree({ nodes, selected, onOpen }: Props) {
+export function Tree({ nodes, selected, current, onOpen }: Props) {
   return (
     <ul className="cs-tree-list">
       {nodes.map((n) => {
@@ -44,7 +46,12 @@ export function Tree({ nodes, selected, onOpen }: Props) {
         const it = n.item;
         return (
           <li key={n.key} className="cs-lvl" style={style}>
-            <div className={`cs-node cs-kind-${n.type}`} data-kind={n.type}>
+            <Link
+              href={n.type === "epic" ? hrefs.epic(it.slug) : hrefs.ticket(it.slug)}
+              className={`cs-node cs-kind-${n.type}`}
+              data-kind={n.type}
+              aria-current={current === `${n.type}:${it.slug}` ? "true" : undefined}
+            >
               <span className="cs-glyph cs-dim" aria-hidden="true">
                 {n.type === "epic" ? "◆" : "▪"}
               </span>
@@ -59,7 +66,7 @@ export function Tree({ nodes, selected, onOpen }: Props) {
                   it.status
                 )}
               </span>
-            </div>
+            </Link>
           </li>
         );
       })}

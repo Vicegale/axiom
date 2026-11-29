@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ApiError } from "../../api";
+import { ApiError, api } from "../../api";
 import { TopicDetail, type TopicDetailActions } from "../../components";
 import { useActions } from "../../data/useActions";
 import { type TopicBundle, useTopicDetail } from "../../data/useTopicDetail";
@@ -14,6 +14,11 @@ export function useTopicActions(slug: string): TopicDetailActions {
     onConfirmMonitor: (id) => void actions.confirmMonitor(id),
     onDeleteEntry: (id) => void actions.deleteEntry(id),
     onTaskStatus: (key, status) => void actions.setTaskStatus(slug, key, status),
+    onTaskSize: (key, size) => void actions.setTaskSize(slug, key, size),
+    onStatus: (status) => void actions.setTopicStatus(slug, status),
+    // The picker shows its own errors, so this one calls the API directly.
+    onAddParent: (kind, parent) => api.addParent(slug, kind, parent),
+    onRemoveParent: (kind, parent) => void actions.removeParent(slug, kind, parent),
   };
 }
 

@@ -5,12 +5,13 @@ import type {
   LinkItem,
   MonitorTarget,
   Parent,
+  ParentKind,
   TaskItem,
   Thread,
   TopicDetailData,
 } from "../api";
 import { hrefs } from "../layouts/shared/routes";
-import type { TaskStatus } from "../lib/domain";
+import type { TaskSize, TaskStatus, TopicStatus } from "../lib/domain";
 import { LINK_ORDER, PROVIDER_LABEL } from "../lib/domain";
 import { hrefOf, viewable } from "../lib/links";
 import { ago, fullStamp, idleDays, stamp } from "../lib/time";
@@ -18,8 +19,10 @@ import { ArtifactsMenu } from "./ArtifactsMenu";
 import { type Density, History } from "./History";
 import { ParentChip } from "./ParentChip";
 import { StatusPill } from "./StatusPill";
+import { TopicStatusSelect } from "./StatusSelect";
 import { T3Picker } from "./T3Picker";
 import { GraphSection, TasksSection } from "./Tasks";
+import { WorkItemPicker } from "./WorkItemPicker";
 
 export interface TopicDetailActions {
   onToggleMute: (muted: boolean) => void;
@@ -28,6 +31,11 @@ export interface TopicDetailActions {
   onConfirmMonitor: (id: number) => void;
   onDeleteEntry: (id: number) => void;
   onTaskStatus: (key: string, status: TaskStatus) => void;
+  /** The rest are optional so read-only callers (tests, previews) can leave them out. */
+  onTaskSize?: (key: string, size: TaskSize | null) => void;
+  onStatus?: (status: TopicStatus) => void;
+  onAddParent?: (kind: ParentKind, slug: string) => Promise<unknown>;
+  onRemoveParent?: (kind: ParentKind, slug: string) => void;
 }
 
 interface Props {
@@ -86,7 +94,11 @@ export function TopicDetail({
         {t.title}
       </h1>
       <div className="status-row">
-        <StatusPill status={t.status} />
+        {actions.onStatus ? (
+          <TopicStatusSelect status={t.status} label="Topic status" onChange={actions.onStatus} />
+        ) : (
+          <StatusPill status={t.status} />
+        )}
         {t.statusNote ? <span className="status-note">{t.statusNote}</span> : null}
       </div>
       {t.status === null ? (
@@ -130,7 +142,12 @@ export function TopicDetail({
         ) : null}
         <dt>Parents</dt>
         <dd>
-          <Parents parents={t.parents} ticketEpics={ticketEpics} />
+          <Parents
+            parents={t.parents}
+            ticketEpics={ticketEpics}
+            onAdd={actions.onAddParent}
+            onRemove={actions.onRemoveParent}
+          />
         </dd>
         {t.links.length ? (
           <>
@@ -186,6 +203,7 @@ export function TopicDetail({
             links={t.links}
             picked={picked}
             onStatus={actions.onTaskStatus}
+            onSize={actions.onTaskSize}
           />
           <GraphSection
             tasks={tasks}
@@ -220,25 +238,67 @@ export function TopicDetail({
   );
 }
 
-function Parents({
+/**
+ * The topic's tickets and epics: each chip opens the parent's page; with the actions, each can
+ * be removed and new ones added.
+ */
+export function Parents({
   parents,
   ticketEpics,
+  onAdd,
+  onRemove,
+  kinds = ["ticket", "epic"],
 }: {
   parents: readonly Parent[];
   ticketEpics: Record<string, string>;
+  onAdd?: (kind: ParentKind, slug: string) => Promise<unknown>;
+  onRemove?: (kind: ParentKind, slug: string) => void;
+  kinds?: readonly ParentKind[];
 }) {
-  if (!parents.length) return <span className="meta">None</span>;
+  const add = onAdd ? (
+    <WorkItemPicker
+      kinds={kinds}
+      exclude={parents.map((p) => `${p.kind}:${p.slug}`)}
+      label={kinds.length === 1 ? `Add ${kinds[0]}` : "Add parent"}
+      onPick={onAdd}
+    />
+  ) : null;
+  if (!parents.length) {
+    return (
+      <div className="parents-empty">
+        <span className="meta">None</span>
+        {add}
+      </div>
+    );
+  }
   return (
     <ul className="parents">
       {parents.map((p) => {
         const under = p.kind === "ticket" ? ticketEpics[p.slug] : undefined;
         return (
           <li key={`${p.kind}:${p.slug}`}>
-            <ParentChip parent={p} detailed />
+            <Link
+              href={p.kind === "ticket" ? hrefs.ticket(p.slug) : hrefs.epic(p.slug)}
+              className="chip-link"
+            >
+              <ParentChip parent={p} detailed />
+            </Link>
             {under ? <span className="p-under">in {under}</span> : null}
+            {onRemove ? (
+              <button
+                type="button"
+                className="chip-x"
+                aria-label={`Remove ${p.kind} ${p.title}`}
+                title={`Remove from this ${p.kind}`}
+                onClick={() => onRemove(p.kind, p.slug)}
+              >
+                ×
+              </button>
+            ) : null}
           </li>
         );
       })}
+      {add ? <li>{add}</li> : null}
     </ul>
   );
 }

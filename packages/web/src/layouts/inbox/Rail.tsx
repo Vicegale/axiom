@@ -1,23 +1,33 @@
 import { Link } from "wouter";
-import type { Health, TopicListItem } from "../../api";
+import type { EpicItem, Health, TicketItem, TopicListItem } from "../../api";
 import { MAIN_VIEWS, PILES, VIEW_DOT, VIEW_LABEL, type ViewId } from "../../lib/domain";
 import { healthRows } from "../../lib/health";
 import { inView } from "../../lib/topics";
 import { hrefs } from "../shared/routes";
 
-export type Active = "all" | ViewId | "notifications" | "settings" | null;
+/** The rail entry for the current route; a ticket or epic page is `ticket:<slug>` / `epic:<slug>`. */
+export type Active =
+  | "all"
+  | ViewId
+  | "notifications"
+  | "settings"
+  | `ticket:${string}`
+  | `epic:${string}`
+  | null;
 
 interface NavProps {
   href: string;
   label: string;
   count?: number;
   dot?: string;
+  /** A glyph in place of the status dot (◆ epic, ▪ ticket). */
+  glyph?: string;
   active: boolean;
   attn?: boolean;
   extra?: string;
 }
 
-function Nav({ href, label, count, dot, active, attn, extra }: NavProps) {
+function Nav({ href, label, count, dot, glyph, active, attn, extra }: NavProps) {
   return (
     <Link
       href={href}
@@ -25,6 +35,11 @@ function Nav({ href, label, count, dot, active, attn, extra }: NavProps) {
       aria-current={active ? "page" : undefined}
     >
       {dot ? <i className={`sdot ${dot}`} aria-hidden="true" /> : null}
+      {glyph ? (
+        <span className="nav-glyph" aria-hidden="true">
+          {glyph}
+        </span>
+      ) : null}
       <span className="lbl">{label}</span>
       {count !== undefined ? <span className="n">{count}</span> : null}
     </Link>
@@ -33,6 +48,9 @@ function Nav({ href, label, count, dot, active, attn, extra }: NavProps) {
 
 interface Props {
   topics: readonly TopicListItem[];
+  /** Undefined while they load. */
+  epics?: readonly EpicItem[];
+  tickets?: readonly TicketItem[];
   notificationCount: number;
   health: Health | undefined;
   active: Active;
@@ -44,6 +62,8 @@ interface Props {
 
 export function Rail({
   topics,
+  epics,
+  tickets,
   notificationCount,
   health,
   active,
@@ -84,6 +104,7 @@ export function Rail({
             active={active === v}
           />
         ))}
+        <WorkItems epics={epics} tickets={tickets} active={active} />
         <Nav
           href={hrefs.notifications}
           label="Notifications"
@@ -109,5 +130,55 @@ export function Rail({
       </div>
       {splitter}
     </nav>
+  );
+}
+
+/**
+ * "Tickets & epics": each epic with its tickets under it, then the tickets with no epic. A
+ * ticket under two epics shows under both.
+ */
+function WorkItems({
+  epics,
+  tickets,
+  active,
+}: {
+  epics: readonly EpicItem[] | undefined;
+  tickets: readonly TicketItem[] | undefined;
+  active: Active;
+}) {
+  if (!epics || !tickets) return null;
+  const ticketNav = (t: TicketItem, key: string, sub: boolean) => (
+    <Nav
+      key={key}
+      href={hrefs.ticket(t.slug)}
+      label={t.title}
+      count={t.topicCount}
+      glyph="▪"
+      active={active === `ticket:${t.slug}`}
+      extra={sub ? "nav-sub" : undefined}
+    />
+  );
+  return (
+    <>
+      <h2 className="rail-h">Tickets &amp; epics</h2>
+      {epics.length === 0 && tickets.length === 0 ? (
+        <p className="rail-empty">None yet. Add one from a topic&apos;s Parents.</p>
+      ) : null}
+      {epics.map((e) => (
+        <div key={`epic:${e.slug}`} className="nav-group">
+          <Nav
+            href={hrefs.epic(e.slug)}
+            label={e.title}
+            count={e.topicCount}
+            glyph="◆"
+            active={active === `epic:${e.slug}`}
+          />
+          {tickets
+            .filter((t) => t.epics.some((x) => x.slug === e.slug))
+            .map((t) => ticketNav(t, `${e.slug}/${t.slug}`, true))}
+        </div>
+      ))}
+      {tickets.filter((t) => t.epics.length === 0).map((t) => ticketNav(t, t.slug, false))}
+    </>
   );
 }

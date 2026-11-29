@@ -5,6 +5,8 @@ export type Route =
   | { kind: "all" }
   | { kind: "view"; view: ViewId }
   | { kind: "topic"; slug: string }
+  | { kind: "ticket"; slug: string }
+  | { kind: "epic"; slug: string }
   | { kind: "doc"; slug: string; linkId: number; path: string | undefined }
   | { kind: "notifications" }
   | { kind: "settings" }
@@ -22,6 +24,8 @@ export const hrefs = {
     `/topic/${encodeURIComponent(slug)}/doc/${linkId}${
       path ? `?path=${encodeURIComponent(path)}` : ""
     }`,
+  ticket: (slug: string) => `/ticket/${encodeURIComponent(slug)}`,
+  epic: (slug: string) => `/epic/${encodeURIComponent(slug)}`,
   notifications: "/notifications",
   settings: "/settings",
   desk: "/desk",
@@ -35,6 +39,8 @@ export function useAppRoute(): Route {
   const [isView, viewParams] = useRoute("/view/:view");
   const [isTopic, topicParams] = useRoute("/topic/:slug");
   const [isDoc, docParams] = useRoute("/topic/:slug/doc/:linkId");
+  const [isTicket, ticketParams] = useRoute("/ticket/:slug");
+  const [isEpic, epicParams] = useRoute("/epic/:slug");
   const search = useSearch();
   const [isNotifs] = useRoute("/notifications");
   const [isSettings] = useRoute("/settings");
@@ -54,6 +60,8 @@ export function useAppRoute(): Route {
     };
   }
   if (isTopic && topicParams) return { kind: "topic", slug: topicParams.slug };
+  if (isTicket && ticketParams) return { kind: "ticket", slug: ticketParams.slug };
+  if (isEpic && epicParams) return { kind: "epic", slug: epicParams.slug };
   if (isNotifs) return { kind: "notifications" };
   if (isSettings) return { kind: "settings" };
   if (isDesk) return { kind: "desk" };

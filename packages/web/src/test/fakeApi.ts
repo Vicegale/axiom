@@ -135,6 +135,7 @@ export function task(over: Partial<TaskItem> & { key: string }): TaskItem {
     title: `Task ${over.key}`,
     doneWhen: null,
     status: "to do",
+    size: null,
     position: 0,
     specLinkId: null,
     dependsOn: [],
@@ -366,6 +367,36 @@ export class FakeServer {
 
   private find(slug: string): TopicListItem | undefined {
     return this.topics.find((t) => t.slug === slug);
+  }
+
+  /** A parent chip for a topic, built from the fake's tickets and epics. */
+  private parentOf(kind: "ticket" | "epic", slug: string) {
+    const it = (kind === "ticket" ? this.tickets : this.epics).find((x) => x.slug === slug);
+    if (!it) return undefined;
+    const { title, status, jiraKey, jiraStatus, locked } = it;
+    return { kind, slug, title, status, jiraKey, jiraStatus, locked };
+  }
+
+  private under(kind: "ticket" | "epic", slug: string): TopicListItem[] {
+    return this.topics.filter((t) => t.parents.some((p) => p.kind === kind && p.slug === slug));
+  }
+
+  private workItemPage(kind: "ticket" | "epic", slug: string) {
+    const extra = { id: 1, jiraUrl: null, createdAt: T0, updatedAt: T0 };
+    if (kind === "ticket") {
+      const t = this.tickets.find((x) => x.slug === slug);
+      return t ? { ...extra, ...t, topics: this.under("ticket", slug) } : undefined;
+    }
+    const e = this.epics.find((x) => x.slug === slug);
+    if (!e) return undefined;
+    return {
+      ...extra,
+      ...e,
+      tickets: this.tickets
+        .filter((t) => t.epics.some((x) => x.slug === slug))
+        .map((t) => ({ ...t, topics: this.under("ticket", t.slug) })),
+      topics: this.under("epic", slug),
+    };
   }
 
   private detail(slug: string): TopicDetailData | undefined {
@@ -641,6 +672,73 @@ export class FakeServer {
     }
     if (method === "GET" && path === "/api/tickets") return this.json(this.tickets);
     if (method === "GET" && path === "/api/epics") return this.json(this.epics);
+    const nope = () => this.json({ error: { code: "not-found", message: "nope" } }, 404);
+    const wiM = /^\/api\/(ticket|epic)s\/([^/]+)(\/status)?$/.exec(path);
+    if (wiM) {
+      const kind = wiM[1] as "ticket" | "epic";
+      const slug = decodeURIComponent(wiM[2] ?? "");
+      const list: (TicketItem | EpicItem)[] = kind === "ticket" ? this.tickets : this.epics;
+      const it = list.find((x) => x.slug === slug);
+      if (!it) return nope();
+      if (method === "PATCH") {
+        if (body.title) it.title = body.title;
+        if (body.jira === null)
+          Object.assign(it, { jiraKey: null, jiraStatus: null, locked: false });
+        if (body.jira)
+          Object.assign(it, { jiraKey: body.jira.key, jiraStatus: null, locked: true });
+      }
+      if (method === "POST" && wiM[3]) it.status = body.status;
+      return this.json(this.workItemPage(kind, slug));
+    }
+    const wiNewM = /^\/api\/(ticket|epic)s$/.exec(path);
+    if (wiNewM && method === "POST") {
+      const base = {
+        slug: body.slug,
+        title: body.title,
+        status: "to do",
+        jiraKey: body.jira?.key ?? null,
+        jiraStatus: null,
+        locked: !!body.jira,
+        topicCount: 0,
+      };
+      if (wiNewM[1] === "ticket") this.tickets.push({ ...base, epics: [] });
+      else this.epics.push({ ...base, ticketCount: 0 });
+      return this.json(this.workItemPage(wiNewM[1] as "ticket" | "epic", body.slug), 201);
+    }
+    const parentM = /^\/api\/topics\/([^/]+)\/parents\/(ticket|epic)\/([^/]+)$/.exec(path);
+    if (parentM) {
+      const t = this.find(decodeURIComponent(parentM[1] ?? ""));
+      const kind = parentM[2] as "ticket" | "epic";
+      const p = this.parentOf(kind, decodeURIComponent(parentM[3] ?? ""));
+      if (!t || !p) return nope();
+      t.parents = t.parents.filter((x) => !(x.kind === kind && x.slug === p.slug));
+      if (method === "PUT") t.parents.push(p);
+      return this.json(this.detail(t.slug));
+    }
+    const ticketEpicM = /^\/api\/tickets\/([^/]+)\/epics\/([^/]+)$/.exec(path);
+    if (ticketEpicM) {
+      const t = this.tickets.find((x) => x.slug === decodeURIComponent(ticketEpicM[1] ?? ""));
+      const e = this.epics.find((x) => x.slug === decodeURIComponent(ticketEpicM[2] ?? ""));
+      if (!t || !e) return nope();
+      t.epics = t.epics.filter((x) => x.slug !== e.slug);
+      if (method === "PUT") t.epics.push({ slug: e.slug, title: e.title });
+      return this.json(this.workItemPage("ticket", t.slug));
+    }
+    const topicStatusM = /^\/api\/topics\/([^/]+)\/status$/.exec(path);
+    if (topicStatusM && method === "POST") {
+      const t = this.find(decodeURIComponent(topicStatusM[1] ?? ""));
+      if (!t) return nope();
+      t.status = body.status;
+      return this.json(this.detail(t.slug));
+    }
+    const taskM = /^\/api\/topics\/([^/]+)\/tasks\/([^/]+)$/.exec(path);
+    if (taskM && method === "PATCH") {
+      const list = this.tasks.get(decodeURIComponent(taskM[1] ?? "")) ?? [];
+      const found = list.find((t) => t.key === decodeURIComponent(taskM[2] ?? ""));
+      if (!found) return nope();
+      if ("size" in body) found.size = body.size;
+      return this.json(found);
+    }
     if (tasksM && method === "GET") {
       return this.json(this.tasks.get(decodeURIComponent(tasksM[1] ?? "")) ?? []);
     }

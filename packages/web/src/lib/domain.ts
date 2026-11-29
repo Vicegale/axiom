@@ -17,6 +17,21 @@ export type TopicStatus = (typeof TOPIC_STATUSES)[number];
 export const TASK_STATUSES = ["to do", "wip", "blocked", "done"] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
+/** Relative effort, smallest first (01, Tasks). */
+export const TASK_SIZES = ["XS", "S", "M", "L", "XL"] as const;
+export type TaskSize = (typeof TASK_SIZES)[number];
+
+/** Statuses of a ticket or epic that is not linked to Jira. */
+export const WORK_ITEM_STATUSES = ["to do", "wip", "done"] as const;
+export type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number];
+
+/** The colour class a work item status borrows from the topic statuses. */
+export const WORK_ITEM_STATUS_CLASS: Record<string, string> = {
+  "to do": "s-idle",
+  wip: "s-wip",
+  done: "s-done",
+};
+
 /** The colour class a task status borrows from the topic statuses (see styles/app.css). */
 export const TASK_STATUS_CLASS: Record<TaskStatus, string> = {
   "to do": "s-idle",

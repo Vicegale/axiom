@@ -56,9 +56,11 @@ export function useShell() {
             ? "Settings"
             : route.kind === "desk"
               ? "Desk"
-              : route.kind === "view"
-                ? VIEW_LABEL[route.view]
-                : VIEW_LABEL.all;
+              : route.kind === "ticket" || route.kind === "epic"
+                ? `${route.kind === "ticket" ? "Ticket" : "Epic"} ${route.slug}`
+                : route.kind === "view"
+                  ? VIEW_LABEL[route.view]
+                  : VIEW_LABEL.all;
   useDocumentTitle(heading, needYou);
 
   /** Marks the topic opened (clears its highlight and notifications) without navigating. */

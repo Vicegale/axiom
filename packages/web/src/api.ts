@@ -3,8 +3,10 @@ import type {
   EntryKind,
   NotificationKind,
   Provider,
+  TaskSize,
   TaskStatus,
   TopicStatus,
+  WorkItemStatus,
 } from "./lib/domain";
 
 // ---- shapes returned by the server (packages/server/src/app.ts) ----------------------------
@@ -45,6 +47,8 @@ export interface TaskItem {
   title: string;
   doneWhen: string | null;
   status: TaskStatus;
+  /** Relative effort, or null when nobody sized it. */
+  size: TaskSize | null;
   position: number;
   specLinkId: number | null;
   dependsOn: string[];
@@ -521,6 +525,38 @@ export interface TicketItem extends WorkItem {
 
 export type EpicItem = WorkItem & { ticketCount: number };
 
+/** The fields a ticket or epic page adds to the list item. */
+export interface WorkItemExtra {
+  id: number;
+  jiraUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** GET /api/tickets/:slug: the ticket and the topics under it. */
+export interface TicketPage extends TicketItem, WorkItemExtra {
+  topics: TopicListItem[];
+}
+
+/** GET /api/epics/:slug: the epic, its tickets (each with its topics) and its direct topics. */
+export interface EpicPage extends EpicItem, WorkItemExtra {
+  tickets: (TicketItem & { topics: TopicListItem[] })[];
+  topics: TopicListItem[];
+}
+
+export type ParentKind = "ticket" | "epic";
+
+export interface NewWorkItem {
+  slug: string;
+  title: string;
+  jira?: { key: string; url: string };
+}
+
+export interface WorkItemChanges {
+  title?: string;
+  jira?: { key: string; url: string } | null;
+}
+
 // ---- fetch layer ---------------------------------------------------------------------------
 
 export class ApiError extends Error {
@@ -674,6 +710,26 @@ export const api = {
   tasks: (slug: string) => request<TaskItem[]>("GET", `/api/topics/${enc(slug)}/tasks`),
   setTaskStatus: (slug: string, key: string, status: TaskStatus) =>
     request<TaskItem>("POST", `/api/topics/${enc(slug)}/tasks/${enc(key)}/status`, { status }),
+  setTaskSize: (slug: string, key: string, size: TaskSize | null) =>
+    request<TaskItem>("PATCH", `/api/topics/${enc(slug)}/tasks/${enc(key)}`, { size }),
+  setTopicStatus: (slug: string, status: TopicStatus) =>
+    request<TopicDetailData>("POST", `/api/topics/${enc(slug)}/status`, { status }),
+  addParent: (slug: string, kind: ParentKind, parent: string) =>
+    request<TopicDetailData>("PUT", `/api/topics/${enc(slug)}/parents/${kind}/${enc(parent)}`),
+  removeParent: (slug: string, kind: ParentKind, parent: string) =>
+    request<TopicDetailData>("DELETE", `/api/topics/${enc(slug)}/parents/${kind}/${enc(parent)}`),
+  ticket: (slug: string) => request<TicketPage>("GET", `/api/tickets/${enc(slug)}`),
+  epic: (slug: string) => request<EpicPage>("GET", `/api/epics/${enc(slug)}`),
+  createWorkItem: (kind: ParentKind, body: NewWorkItem) =>
+    request<TicketPage | EpicPage>("POST", `/api/${kind}s`, body),
+  updateWorkItem: (kind: ParentKind, slug: string, body: WorkItemChanges) =>
+    request<TicketPage | EpicPage>("PATCH", `/api/${kind}s/${enc(slug)}`, body),
+  setWorkItemStatus: (kind: ParentKind, slug: string, status: WorkItemStatus) =>
+    request<TicketPage | EpicPage>("POST", `/api/${kind}s/${enc(slug)}/status`, { status }),
+  addTicketEpic: (ticket: string, epic: string) =>
+    request<TicketPage>("PUT", `/api/tickets/${enc(ticket)}/epics/${enc(epic)}`),
+  removeTicketEpic: (ticket: string, epic: string) =>
+    request<TicketPage>("DELETE", `/api/tickets/${enc(ticket)}/epics/${enc(epic)}`),
   entries: (slug: string) => request<Entry[]>("GET", `/api/topics/${enc(slug)}/entries?limit=500`),
   doc: (slug: string, linkId: number, path?: string) =>
     request<DocData>(

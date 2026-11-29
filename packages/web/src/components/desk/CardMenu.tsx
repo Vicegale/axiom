@@ -151,12 +151,7 @@ export function CardMenu({
           >
             Hide from the Desk
           </button>
-          <Link
-            href={href}
-            role="menuitem"
-            tabIndex={-1}
-            onClick={() => setOpen(false)}
-          >
+          <Link href={href} role="menuitem" tabIndex={-1} onClick={() => setOpen(false)}>
             Open topic
           </Link>
           <hr />

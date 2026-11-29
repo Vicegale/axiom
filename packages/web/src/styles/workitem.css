@@ -1,0 +1,62 @@
+/* Ticket and epic pages (01, "Managing the tracker from the UI"). Same reading rhythm as the
+   topic page: slug line, h1, status row, facts, then sections. */
+.wi-page { max-width: 53.75rem; }
+.wi-page .r-top .slug .chip-kind { margin-right: 0.25rem; }
+.wi-locked { gap: 0.375rem; }
+.wi-locked .lock { width: 0.5625rem; height: 0.5625rem; color: var(--meta); }
+.wi-jira { font: 500 0.75rem var(--font-mono); }
+a.wi-jira { color: var(--text); text-decoration: underline; text-decoration-color: var(--text-3); text-underline-offset: 0.1875rem; }
+a.wi-jira:hover { text-decoration-color: currentColor; }
+
+/* Edit form, in place of the h1. */
+.wi-edit {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.5rem 0.75rem;
+  margin-top: 0.625rem; padding: 0.75rem; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--panel);
+}
+.wi-edit label { display: grid; gap: 0.25rem; font-size: 0.7188rem; color: var(--meta); min-width: 0; }
+.wi-edit label:first-child { grid-column: 1 / -1; }
+.wi-edit input {
+  height: 1.875rem; padding: 0 0.5rem; min-width: 0;
+  border: 1px solid var(--control); border-radius: 0.1875rem;
+  background: var(--bg); color: var(--text); font: inherit; font-size: 0.8125rem;
+}
+.wi-edit label:first-child input { font-size: 1rem; font-weight: 600; }
+.wi-edit input.mono { font-family: var(--font-mono); font-size: 0.75rem; }
+.wi-edit input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.wi-edit .wi-form-note, .wi-edit .picker-error, .wi-edit .wi-form-actions { grid-column: 1 / -1; }
+.wi-edit .picker-error { padding: 0; }
+
+/* Topic rows. */
+.wi-topics { display: grid; }
+.wi-topic {
+  display: flex; align-items: center; gap: 0.625rem; min-width: 0;
+  padding: 0.4375rem 0.25rem; border-bottom: 1px solid var(--line);
+}
+.wi-topic:last-child { border-bottom: 0; }
+.wi-topic > .pill { flex: none; min-width: 4.75rem; justify-content: flex-start; }
+.wi-topic-main { display: flex; align-items: baseline; gap: 0.625rem; flex: 1; min-width: 0; }
+.wi-topic-t { flex: none; max-width: 60%; font-size: 0.8125rem; color: var(--text); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wi-topic-t:hover { text-decoration: underline; text-underline-offset: 0.1875rem; }
+.wi-topic-note { min-width: 0; font-size: 0.75rem; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wi-topic-ago { flex: none; font: 400 0.6875rem var(--font-mono); }
+.wi-topic.is-closed .wi-topic-t { color: var(--text-2); }
+.wi-topic .chip-x { flex: none; opacity: 0; }
+.wi-topic:hover .chip-x, .wi-topic .chip-x:focus-visible { opacity: 1; }
+
+/* An epic's tickets, each with its topics indented under it. */
+.wi-tickets { display: grid; gap: 0.75rem; margin-top: 0.375rem; }
+.wi-ticket { border: 1px solid var(--line); border-radius: var(--radius); padding: 0.5rem 0.625rem 0.25rem; }
+.wi-ticket-h { display: flex; align-items: baseline; gap: 0.625rem; min-width: 0; padding-bottom: 0.25rem; }
+.wi-ticket-t { min-width: 0; font-size: 0.8125rem; font-weight: 600; color: var(--text); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wi-ticket-t .chip-kind { margin-right: 0.25rem; font-weight: 400; }
+.wi-ticket-t:hover { text-decoration: underline; text-underline-offset: 0.1875rem; }
+.wi-ticket-st { font-size: 0.7188rem; }
+.wi-ticket-h .count { margin-left: auto; }
+.wi-ticket .wi-topics { border-top: 1px solid var(--line); }
+
+@media (max-width: 40rem) {
+  .wi-topic { flex-wrap: wrap; }
+  .wi-topic-main { flex-basis: 100%; order: 2; flex-direction: column; gap: 0.125rem; }
+  .wi-topic-t { max-width: 100%; }
+}

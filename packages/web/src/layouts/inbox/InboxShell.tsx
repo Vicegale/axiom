@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { Redirect, useLocation } from "wouter";
+import { api } from "../../api";
 import { NotificationsList, SkipLink, Splitter } from "../../components";
 import { PageSwitch } from "../../components/PageSwitch";
+import { useResource } from "../../data/useResource";
 import { VIEW_LABEL } from "../../lib/domain";
 import { isNarrow, useCollapsed, usePaneSize } from "../../lib/panes";
 import { effectiveTheme } from "../../lib/theme";
 import { useWide } from "../../lib/wide";
 import { SettingsPage } from "../../pages/SettingsPage";
+import { WorkItemPage } from "../../pages/WorkItemPage";
 import { hrefs } from "../shared/routes";
 import { isTyping, useShell } from "../shared/useShell";
 import { type Active, Rail } from "./Rail";
@@ -30,6 +33,8 @@ export function InboxShell() {
     goTopic,
   } = useShell();
   const [query, setQuery] = useState("");
+  const epics = useResource("epics", api.epics, data.tick);
+  const tickets = useResource("tickets", api.tickets, data.tick);
   const [wideDoc, setWide] = useWide();
   const [location] = useLocation();
   const [railClosed, toggleRail, setRailClosed] = useCollapsed("inbox-rail");
@@ -61,6 +66,7 @@ export function InboxShell() {
       }
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
       if (route.kind === "settings" || route.kind === "notifications") return;
+      if (route.kind === "ticket" || route.kind === "epic") return;
       // In a document the arrow keys scroll it.
       if (route.kind === "doc" || isTyping(e)) return;
       if (!ordered.length) return;
@@ -76,12 +82,15 @@ export function InboxShell() {
 
   if (route.kind === "unknown") return <Redirect to={hrefs.all} replace />;
 
+  const workItem = route.kind === "ticket" || route.kind === "epic" ? route : null;
   const active: Active =
     route.kind === "notifications"
       ? "notifications"
       : route.kind === "settings"
         ? "settings"
-        : list;
+        : workItem
+          ? `${workItem.kind}:${workItem.slug}`
+          : list;
   const onNotifs = route.kind === "notifications";
   const wide = route.kind === "doc" && wideDoc;
   const onSettings = route.kind === "settings";
@@ -142,6 +151,8 @@ export function InboxShell() {
       ) : null}
       <Rail
         topics={topics}
+        epics={epics.data}
+        tickets={tickets.data}
         notificationCount={notifications.length}
         health={data.health}
         active={active}
@@ -154,6 +165,15 @@ export function InboxShell() {
       {onSettings ? (
         <main className="page" id="main" tabIndex={-1} aria-label="Settings">
           <SettingsPage />
+        </main>
+      ) : workItem ? (
+        <main
+          className="page"
+          id="main"
+          tabIndex={-1}
+          aria-label={workItem.kind === "ticket" ? "Ticket" : "Epic"}
+        >
+          <WorkItemPage kind={workItem.kind} slug={workItem.slug} />
         </main>
       ) : (
         <>

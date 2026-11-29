@@ -13,7 +13,18 @@
 .task-group .tg-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); }
 .task { border-bottom: 1px solid var(--line); padding: 0.4375rem 0 0.4375rem 0.5rem; border-left: 2px solid transparent; }
 .task.is-picked { border-left-color: var(--focus); background: color-mix(in srgb, var(--focus) 9%, transparent); }
-.task-line { display: grid; grid-template-columns: 2.375rem minmax(0, 1fr) auto auto; align-items: center; gap: 0.25rem 0.625rem; }
+.task-line { display: grid; grid-template-columns: 2.375rem minmax(0, 1fr) auto auto auto; align-items: center; gap: 0.25rem 0.625rem; }
+/* Size: a quiet mono tag; "size" placeholder only shows on hover or focus so unsized rows stay calm. */
+.task-size { font: 600 0.6562rem var(--font-mono); letter-spacing: 0.04em; color: var(--text-2); }
+.task-size.is-select { position: relative; display: inline-flex; align-items: center; height: 1.125rem; padding: 0 0.25rem; border: 1px solid var(--line); border-radius: 0.1875rem; cursor: pointer; }
+.task-size.is-select select {
+  appearance: none; border: 0; background: transparent; color: inherit; font: inherit; letter-spacing: inherit;
+  padding: 0; cursor: pointer; field-sizing: content; min-width: 1.25ch; text-align: center;
+}
+.task-size.is-select select option { background: var(--panel); color: var(--text); }
+.task-size.is-select:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+.task-size.is-empty { border-style: dashed; color: var(--meta); font-weight: 400; opacity: 0.55; }
+.task:hover .task-size.is-empty, .task-size.is-empty:focus-within { opacity: 1; }
 .task-key { font: 600 0.7188rem var(--font-mono); color: color-mix(in srgb, var(--c, var(--text-2)) var(--ink-mix), var(--text)); }
 .task-title { min-width: 0; font-size: 0.8125rem; text-align: left; overflow-wrap: anywhere; }
 .task-title.as-button { background: none; border: 0; padding: 0; color: inherit; cursor: pointer; text-decoration: underline dotted var(--text-3); text-underline-offset: 0.1875rem; }
@@ -21,14 +32,14 @@
 .task-waits { font: 400 0.6875rem var(--font-mono); color: var(--meta); white-space: nowrap; }
 .task-done-when { margin: 0.3125rem 0 0 3rem; font-size: 0.75rem; line-height: 1.5; color: var(--text-2); }
 .task-done-when .k { margin-right: 0.375rem; font: 600 0.625rem var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--meta); }
-.pill.task-st { position: relative; padding-right: 0.25rem; cursor: pointer; }
-.pill.task-st select {
+.pill.task-st, .pill.pill-select { position: relative; padding-right: 0.25rem; cursor: pointer; }
+.pill.task-st select, .pill.pill-select select {
   appearance: none; border: 0; background: transparent; color: inherit; font: inherit;
   padding: 0 0.875rem 0 0; cursor: pointer; outline-offset: 0.1875rem; field-sizing: content;
 }
-.pill.task-st::after { content: "▾"; position: absolute; right: 0.25rem; font-size: 0.5rem; pointer-events: none; opacity: 0.8; }
-.pill.task-st select option { background: var(--panel); color: var(--text); }
-.pill.task-st:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+.pill.task-st::after, .pill.pill-select::after { content: "▾"; position: absolute; right: 0.25rem; font-size: 0.5rem; pointer-events: none; opacity: 0.8; }
+.pill.task-st select option, .pill.pill-select select option { background: var(--panel); color: var(--text); }
+.pill.task-st:focus-within, .pill.pill-select:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
 
 /* ---- Dependency graph: the only place the dotted grid is used (09) ---- */
 .graph-scroll {

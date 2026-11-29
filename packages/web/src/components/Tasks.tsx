@@ -1,6 +1,12 @@
 import { useEffect, useId, useState } from "react";
 import type { LinkItem, TaskItem } from "../api";
-import { TASK_STATUS_CLASS, TASK_STATUSES, type TaskStatus } from "../lib/domain";
+import {
+  TASK_SIZES,
+  TASK_STATUS_CLASS,
+  TASK_STATUSES,
+  type TaskSize,
+  type TaskStatus,
+} from "../lib/domain";
 import { layoutGraph, NODE_H, NODE_W } from "../lib/graph";
 
 /** Keys of the dependencies of `task` that are not done yet. */
@@ -55,9 +61,11 @@ interface TasksProps {
   /** The task picked in the graph: its row is highlighted and scrolled into view. */
   picked: { key: string; n: number } | null;
   onStatus: (key: string, status: TaskStatus) => void;
+  /** Sets or clears (null) a task's size; without it the size is shown read-only. */
+  onSize?: (key: string, size: TaskSize | null) => void;
 }
 
-export function TasksSection({ tasks, links, picked, onStatus }: TasksProps) {
+export function TasksSection({ tasks, links, picked, onStatus, onSize }: TasksProps) {
   const groups = groupBySpec(tasks, links);
   return (
     <section className="sec" aria-labelledby="h-tasks">
@@ -82,6 +90,7 @@ export function TasksSection({ tasks, links, picked, onStatus }: TasksProps) {
                   all={tasks}
                   picked={picked?.key === t.key ? picked : null}
                   onStatus={onStatus}
+                  onSize={onSize}
                 />
               ))}
             </ul>
@@ -94,16 +103,54 @@ export function TasksSection({ tasks, links, picked, onStatus }: TasksProps) {
   );
 }
 
+/** The task's size: a small select when it can be changed, plain text otherwise. */
+function TaskSizeChip({
+  task: t,
+  onSize,
+}: {
+  task: TaskItem;
+  onSize?: (key: string, size: TaskSize | null) => void;
+}) {
+  const title = "Size: relative effort, XS (trivial) to XL (several sessions)";
+  if (!onSize) {
+    return t.size ? (
+      <span className="task-size" title={title}>
+        {t.size}
+      </span>
+    ) : (
+      <span />
+    );
+  }
+  return (
+    <label className={`task-size is-select${t.size ? "" : " is-empty"}`} title={title}>
+      <select
+        value={t.size ?? ""}
+        onChange={(e) => onSize(t.key, e.target.value ? (e.target.value as TaskSize) : null)}
+        aria-label={`Size of ${t.key}`}
+      >
+        <option value="">size</option>
+        {TASK_SIZES.map((s) => (
+          <option key={s} value={s}>
+            {s}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function TaskRow({
   task: t,
   all,
   picked,
   onStatus,
+  onSize,
 }: {
   task: TaskItem;
   all: readonly TaskItem[];
   picked: { key: string; n: number } | null;
   onStatus: (key: string, status: TaskStatus) => void;
+  onSize?: (key: string, size: TaskSize | null) => void;
 }) {
   const [open, setOpen] = useState(false);
   const waits = waitingOn(t, all);
@@ -136,6 +183,7 @@ function TaskRow({
         {t.waiting && waits.length ? (
           <span className="task-waits">waits on {waits.join(", ")}</span>
         ) : null}
+        <TaskSizeChip task={t} onSize={onSize} />
         <label className={`pill task-st ${TASK_STATUS_CLASS[t.status]}`}>
           <select
             value={t.status}

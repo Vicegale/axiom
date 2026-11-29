@@ -12,6 +12,7 @@ import { inView, matchesQuery, type SortKey, sortTopics, viewsOf } from "../../l
 import { buildTree } from "../../lib/tree";
 import { useWide } from "../../lib/wide";
 import { SettingsPage } from "../../pages/SettingsPage";
+import { WorkItemPage } from "../../pages/WorkItemPage";
 import { hrefs } from "../shared/routes";
 import { ThemeToggle } from "../shared/ThemeToggle";
 import { isTyping, useShell } from "../shared/useShell";
@@ -166,6 +167,7 @@ export function ConsoleShell() {
   if (route.kind === "unknown") return <Redirect to={hrefs.all} replace />;
 
   const onSettings = route.kind === "settings";
+  const workItem = route.kind === "ticket" || route.kind === "epic" ? route : null;
   const wide = route.kind === "doc" && wideDoc;
   const count = (v: ViewId) => topics.filter((t) => inView(t, v)).length;
   const counts = {
@@ -193,7 +195,12 @@ export function ConsoleShell() {
           <PageSwitch />
         </div>
         <nav className="cs-tree" aria-label="Hierarchy">
-          <Tree nodes={nodes} selected={selected} onOpen={openTopic} />
+          <Tree
+            nodes={nodes}
+            selected={selected}
+            current={workItem ? `${workItem.kind}:${workItem.slug}` : undefined}
+            onOpen={openTopic}
+          />
         </nav>
         <nav className="cs-views" aria-label="Views and piles">
           <h2>Saved views</h2>
@@ -240,11 +247,23 @@ export function ConsoleShell() {
         className="cs-main"
         id="main"
         tabIndex={-1}
-        aria-label={onSettings ? "Settings" : "Topics"}
+        aria-label={
+          onSettings
+            ? "Settings"
+            : workItem
+              ? workItem.kind === "ticket"
+                ? "Ticket"
+                : "Epic"
+              : "Topics"
+        }
       >
         {onSettings ? (
           <div className="cs-page">
             <SettingsPage />
+          </div>
+        ) : workItem ? (
+          <div className="cs-page">
+            <WorkItemPage kind={workItem.kind} slug={workItem.slug} />
           </div>
         ) : (
           <>

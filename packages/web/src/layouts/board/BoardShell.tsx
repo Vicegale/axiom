@@ -9,6 +9,7 @@ import { usePaneSize } from "../../lib/panes";
 import { dateShort, hm } from "../../lib/time";
 import { matchesQuery, viewsOf } from "../../lib/topics";
 import { SettingsPage } from "../../pages/SettingsPage";
+import { WorkItemPage } from "../../pages/WorkItemPage";
 import { hrefs } from "../shared/routes";
 import { ThemeToggle } from "../shared/ThemeToggle";
 import { isTyping, useShell } from "../shared/useShell";
@@ -107,6 +108,7 @@ export function BoardShell() {
 
   const closeSheet = () => navigate(listHref);
   const onSettings = route.kind === "settings";
+  const workItem = route.kind === "ticket" || route.kind === "epic" ? route : null;
   const iso = now.toISOString();
 
   return (
@@ -127,6 +129,10 @@ export function BoardShell() {
         </div>
         {onSettings ? (
           <p className="bd-crumb">Settings</p>
+        ) : workItem ? (
+          <p className="bd-crumb">
+            <Link href={hrefs.all}>Status board</Link> / {workItem.kind}
+          </p>
         ) : (
           <h1 className="bd-crumb">Status board</h1>
         )}
@@ -136,7 +142,7 @@ export function BoardShell() {
             Settings
           </Link>
         </nav>
-        {onSettings ? null : (
+        {onSettings || workItem ? null : (
           <label className="bd-filter">
             <span className="sr-only">Filter topics</span>
             <input
@@ -166,6 +172,15 @@ export function BoardShell() {
       {onSettings ? (
         <main className="bd-page" id="main" tabIndex={-1} aria-label="Settings">
           <SettingsPage />
+        </main>
+      ) : workItem ? (
+        <main
+          className="bd-page"
+          id="main"
+          tabIndex={-1}
+          aria-label={workItem.kind === "ticket" ? "Ticket" : "Epic"}
+        >
+          <WorkItemPage kind={workItem.kind} slug={workItem.slug} />
         </main>
       ) : (
         <main className="bd-board" id="main" tabIndex={-1} aria-label="Topics by status">
@@ -258,7 +273,7 @@ export function BoardShell() {
         <Splitter pane={trayHeight} axis="row" after edge="start" label="Resize notifications" />
       </aside>
 
-      {selected && !onSettings ? (
+      {selected && !onSettings && !workItem ? (
         <Sheet
           slug={selected}
           listItem={topics.find((t) => t.slug === selected)}
