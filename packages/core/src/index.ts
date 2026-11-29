@@ -23,6 +23,7 @@ export type {
   StewardRunInput,
   StewardWakeFinish,
   UpdateTaskInput,
+  UpdateWorkItemInput,
 } from "./axiom.js";
 export { Axiom, OWNER_MEMORY_TEXT_MAX, STEWARD_CHECK_INTERVAL_MS } from "./axiom.js";
 export * from "./constants.js";

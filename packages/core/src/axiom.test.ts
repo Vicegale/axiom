@@ -628,6 +628,19 @@ describe("tasks", () => {
     expect(() => ax.createTask("demo", { key: "bad key", title: "x" }, owner)).toThrow(/key/);
   });
 
+  it("stores an optional size, changes and clears it, and rejects unknown sizes", () => {
+    expect(ax.createTask("demo", { key: "A", title: "a", size: "M" }, owner).size).toBe("M");
+    expect(ax.createTask("demo", { key: "B", title: "b" }, owner).size).toBeNull();
+    expect(ax.updateTask("demo", "B", { size: "XS" }, owner).size).toBe("XS");
+    expect(ax.updateTask("demo", "B", { title: "b2" }, owner).size).toBe("XS");
+    expect(ax.updateTask("demo", "B", { size: null }, owner).size).toBeNull();
+    expect(() =>
+      ax.createTask("demo", { key: "C", title: "c", size: "XXL" as never }, owner),
+    ).toThrow(/size/);
+    expect(() => ax.updateTask("demo", "A", { size: "huge" as never }, owner)).toThrow(/size/);
+    expect(ax.getTask("demo", "A").size).toBe("M");
+  });
+
   it("rejects a direct cycle, an indirect cycle and a self dependency", () => {
     ax.createTask("demo", { key: "A", title: "a" }, owner);
     ax.createTask("demo", { key: "B", title: "b", dependsOn: ["A"] }, owner);

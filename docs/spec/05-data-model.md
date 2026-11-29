@@ -92,6 +92,7 @@ The 01 stop table counts only `confirmed` targets.
 | status | `to do`, `wip`, `blocked`, `done`. |
 | position | Order within the topic. |
 | spec_link_id | Optional: a `spec` link of the same topic, for grouping. |
+| size | Optional: `XS`, `S`, `M`, `L`, `XL` (added 2026-11-29, migration 0018). |
 | created_at, updated_at | |
 
 **task_dependency** (task_id, depends_on_task_id): both tasks in the same topic; no cycles; no self-dependency.

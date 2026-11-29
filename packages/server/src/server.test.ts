@@ -378,6 +378,75 @@ describe("tickets and epics", () => {
   });
 });
 
+describe("managing tickets, epics and parents (01, Managing the tracker from the UI)", () => {
+  const put = (path: string) => api(path, { method: "PUT" });
+  const del = (path: string) => api(path, { method: "DELETE" });
+  const patch = (path: string, body: unknown) => api(path, { method: "PATCH", body });
+
+  it("creates tickets and epics, edits them and sets an unlinked status", async () => {
+    const t = await post("/api/tickets", { slug: "tk", title: " Ticket " });
+    expect(t.status).toBe(201);
+    expect(t.body).toMatchObject({ slug: "tk", title: "Ticket", locked: false, topics: [] });
+    expect((await post("/api/tickets", { slug: "tk", title: "again" })).status).toBe(409);
+    expect((await post("/api/tickets", { slug: "Bad Slug", title: "x" })).status).toBe(400);
+    expect((await post("/api/tickets", { slug: "x", title: " " })).status).toBe(400);
+    const e = await post("/api/epics", {
+      slug: "ep",
+      title: "Epic",
+      jira: { key: "AX-1", url: "http://j/AX-1" },
+    });
+    expect(e.body).toMatchObject({ slug: "ep", locked: true, tickets: [], topics: [] });
+
+    expect((await patch("/api/tickets/tk", { title: "Renamed" })).body.title).toBe("Renamed");
+    expect((await post("/api/tickets/tk/status", { status: "wip" })).body.status).toBe("wip");
+    expect((await post("/api/tickets/tk/status", { status: "idle" })).status).toBe(400);
+    // A Jira-linked epic's status is locked until it is unlinked.
+    expect((await post("/api/epics/ep/status", { status: "done" })).status).toBe(409);
+    cli.setEpicJiraStatus("ep", "In Progress");
+    const unlinked = await patch("/api/epics/ep", { jira: null });
+    expect(unlinked.body).toMatchObject({ locked: false, jiraKey: null, jiraStatus: null });
+    expect((await post("/api/epics/ep/status", { status: "done" })).body.status).toBe("done");
+    expect((await api("/api/tickets/nope")).status).toBe(404);
+  });
+
+  it("adds and removes a topic's parents and a ticket's epics, and lists topics under them", async () => {
+    topic("a");
+    topic("b");
+    await post("/api/tickets", { slug: "tk", title: "Ticket" });
+    await post("/api/epics", { slug: "ep", title: "Epic" });
+    const d = await put("/api/topics/a/parents/ticket/tk");
+    expect(d.body.parents).toEqual([expect.objectContaining({ kind: "ticket", slug: "tk" })]);
+    await put("/api/topics/a/parents/ticket/tk"); // twice is harmless
+    await put("/api/topics/b/parents/epic/ep");
+    expect((await put("/api/topics/b/parents/thing/ep")).status).toBe(400);
+    expect((await put("/api/topics/b/parents/epic/nope")).status).toBe(404);
+    const tk = await put("/api/tickets/tk/epics/ep");
+    expect(tk.body).toMatchObject({ epics: [{ slug: "ep", title: "Epic" }], topicCount: 1 });
+    expect(tk.body.topics.map((x: Any) => x.slug)).toEqual(["a"]);
+
+    const ep = (await api("/api/epics/ep")).body;
+    expect(ep).toMatchObject({ ticketCount: 1, topicCount: 2 });
+    expect(ep.topics.map((x: Any) => x.slug)).toEqual(["b"]);
+    expect(ep.tickets).toEqual([
+      expect.objectContaining({ slug: "tk", topics: [expect.objectContaining({ slug: "a" })] }),
+    ]);
+
+    expect((await del("/api/topics/a/parents/ticket/tk")).body.parents).toEqual([]);
+    expect((await del("/api/tickets/tk/epics/ep")).body.epics).toEqual([]);
+    expect((await api("/api/epics/ep")).body).toMatchObject({ ticketCount: 0, topicCount: 1 });
+  });
+
+  it("sets and clears a task's size", async () => {
+    topic("t");
+    cli.createTask("t", { key: "A", title: "a" }, owner);
+    expect((await patch("/api/topics/t/tasks/A", { size: "L" })).body.size).toBe("L");
+    expect((await api("/api/topics/t/tasks")).body[0].size).toBe("L");
+    expect((await patch("/api/topics/t/tasks/A", { size: null })).body.size).toBeNull();
+    expect((await patch("/api/topics/t/tasks/A", { size: "XXL" })).status).toBe(400);
+    expect((await patch("/api/topics/t/tasks/Z", { size: "S" })).status).toBe(404);
+  });
+});
+
 describe("notifications", () => {
   it("hides muted kinds and muted topics and counts them", async () => {
     topic("a");

@@ -32,6 +32,7 @@ import {
   type StewardSuggestionKind,
   type StewardWakeTrigger,
   SUBAGENT_KEEP_MS,
+  type TaskSize,
   type TaskStatus,
   type TopicStatus,
   type View,
@@ -80,6 +81,7 @@ import {
   stewardSuggestionKindSchema,
   stewardWakeTriggerSchema,
   taskKeySchema,
+  taskSizeSchema,
   taskStatusSchema,
   topicStatusSchema,
   workItemStatusSchema,
@@ -211,6 +213,12 @@ export interface CreateWorkItemInput {
   jira?: { key: string; url: string };
 }
 
+/** Changes to a ticket or epic. `jira: null` unlinks it, which unlocks its status. */
+export interface UpdateWorkItemInput {
+  title?: string;
+  jira?: { key: string; url: string } | null;
+}
+
 export interface AttachThreadInput {
   /** The key of a task of the topic this thread works on. */
   taskKey?: string;
@@ -232,6 +240,7 @@ export interface CreateTaskInput {
   key: string;
   title: string;
   doneWhen?: string;
+  size?: TaskSize;
   /** A `spec` link of the same topic, for grouping. */
   specLinkId?: number;
   /** Keys of tasks of the same topic this one waits for. */
@@ -243,6 +252,7 @@ export interface CreateTaskInput {
 export interface UpdateTaskInput {
   title?: string;
   doneWhen?: string | null;
+  size?: TaskSize | null;
   specLinkId?: number | null;
   position?: number;
 }
@@ -634,6 +644,7 @@ export class Axiom {
 
   private createWorkItem(table: "ticket" | "epic", input: CreateWorkItemInput): Ticket {
     const slug = parseWith(slugSchema, input.slug, "slug");
+    if (!input.title.trim()) throw new AxiomError("validation", `${table} title is required`);
     const status = parseWith(workItemStatusSchema, input.status ?? "to do", "status");
     const jira = input.jira === undefined ? null : parseWith(jiraSchema, input.jira, "jira");
     return this.tx(() => {
@@ -653,6 +664,37 @@ export class Axiom {
         at,
       );
       return this.workItemRow(table, id);
+    });
+  }
+
+  private updateWorkItem(
+    table: "ticket" | "epic",
+    ref: TopicRef,
+    changes: UpdateWorkItemInput,
+  ): Ticket {
+    if (changes.title !== undefined && !changes.title.trim()) {
+      throw new AxiomError("validation", `${table} title is required`);
+    }
+    const jira =
+      changes.jira === undefined || changes.jira === null
+        ? changes.jira
+        : parseWith(jiraSchema, changes.jira, "jira");
+    return this.tx(() => {
+      const item = this.workItemRow(table, ref);
+      const relinked = jira !== undefined && (jira?.key ?? null) !== item.jiraKey;
+      this.run(
+        `UPDATE ${table} SET title = ?, jira_key = ?, jira_url = ?, jira_status = ?, jira_synced_at = ?,
+           updated_at = ? WHERE id = ?`,
+        changes.title?.trim() ?? item.title,
+        jira === undefined ? item.jiraKey : (jira?.key ?? null),
+        jira === undefined ? item.jiraUrl : (jira?.url ?? null),
+        // Jira's status belongs to the old key: a new key (or none) starts unsynced.
+        relinked ? null : item.jiraStatus,
+        relinked ? null : item.jiraSyncedAt,
+        this.iso(),
+        item.id,
+      );
+      return this.workItemRow(table, item.id);
     });
   }
 
@@ -717,6 +759,29 @@ export class Axiom {
   }
   createEpic(input: CreateWorkItemInput, _actor: Actor): Epic {
     return this.createWorkItem("epic", input);
+  }
+  updateTicket(ref: TopicRef, changes: UpdateWorkItemInput, _actor: Actor): Ticket {
+    return this.updateWorkItem("ticket", ref, changes);
+  }
+  updateEpic(ref: TopicRef, changes: UpdateWorkItemInput, _actor: Actor): Epic {
+    return this.updateWorkItem("epic", ref, changes);
+  }
+  /** Topics directly under a ticket or epic, most recently worked first. */
+  listTopicsUnder(kind: "ticket" | "epic", ref: TopicRef): TopicSummary[] {
+    const item = this.workItemRow(kind, ref);
+    return this.all<Row>(
+      `SELECT topic.* FROM topic JOIN topic_${kind} x ON x.topic_id = topic.id
+       WHERE x.${kind}_id = ? ORDER BY topic.last_worked_at DESC, topic.id DESC`,
+      item.id,
+    ).map((r) => this.summarize(camel<Topic>(r)));
+  }
+  /** The tickets under an epic. */
+  listEpicTickets(epic: TopicRef): Ticket[] {
+    return this.all<Row>(
+      `SELECT ticket.* FROM ticket JOIN ticket_epic ON ticket.id = ticket_epic.ticket_id
+       WHERE ticket_epic.epic_id = ? ORDER BY ticket.id`,
+      this.workItemRow("epic", epic).id,
+    ).map((r) => camel<Ticket>(r));
   }
   getTicket(ref: TopicRef): Ticket {
     return this.workItemRow("ticket", ref);
@@ -1932,6 +1997,8 @@ export class Axiom {
   createTask(topic: TopicRef, input: CreateTaskInput, _actor: Actor): TaskDetail {
     const key = parseWith(taskKeySchema, input.key, "task key");
     if (!input.title.trim()) throw new AxiomError("validation", "task title is required");
+    const size =
+      input.size === undefined ? null : parseWith(taskSizeSchema, input.size, "task size");
     return this.tx(() => {
       const t = this.topicRow(topic);
       if (this.get("SELECT 1 FROM task WHERE topic_id = ? AND key = ?", t.id, key)) {
@@ -1950,12 +2017,13 @@ export class Axiom {
           t.id,
         )?.p as number);
       const id = this.run(
-        `INSERT INTO task (topic_id, key, title, done_when, position, spec_link_id, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO task (topic_id, key, title, done_when, size, position, spec_link_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         t.id,
         key,
         input.title,
         input.doneWhen ?? null,
+        size,
         position,
         input.specLinkId ?? null,
         at,
@@ -1984,11 +2052,18 @@ export class Axiom {
       if (changes.specLinkId !== undefined && changes.specLinkId !== null) {
         this.checkSpecLink(t.id, changes.specLinkId);
       }
+      const size =
+        changes.size === undefined
+          ? task.size
+          : changes.size === null
+            ? null
+            : parseWith(taskSizeSchema, changes.size, "task size");
       this.run(
-        `UPDATE task SET title = ?, done_when = ?, spec_link_id = ?, position = ?, updated_at = ?
+        `UPDATE task SET title = ?, done_when = ?, size = ?, spec_link_id = ?, position = ?, updated_at = ?
          WHERE id = ?`,
         changes.title ?? task.title,
         changes.doneWhen === undefined ? task.doneWhen : changes.doneWhen,
+        size,
         changes.specLinkId === undefined ? task.specLinkId : changes.specLinkId,
         changes.position ?? task.position,
         this.iso(),

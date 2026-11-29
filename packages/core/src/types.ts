@@ -20,6 +20,7 @@ import type {
   StewardStatus,
   StewardSuggestionKind,
   StewardWakeTrigger,
+  TaskSize,
   TaskStatus,
   TopicStatus,
   View,
@@ -203,6 +204,8 @@ export interface Task {
   title: string;
   doneWhen: string | null;
   status: TaskStatus;
+  /** Relative effort, or null when nobody sized it. */
+  size: TaskSize | null;
   position: number;
   specLinkId: number | null;
   createdAt: string;

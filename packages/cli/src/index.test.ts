@@ -586,14 +586,26 @@ describe("tasks", () => {
     const links = s.json(["topic", "show", "t"]).links;
     expect(links.filter((l: any) => l.kind === "spec")).toHaveLength(1); // the path was reused
     const list = s.ok(["task", "list", "--topic", "t"]);
-    expect(list).toMatch(/KEY\s+STATUS\s+TITLE\s+WAITS ON/);
-    expect(list).toMatch(/S2\s+to do\s+Web\s+S0, S1/);
+    expect(list).toMatch(/KEY\s+STATUS\s+SIZE\s+TITLE\s+WAITS ON/);
+    expect(list).toMatch(/S2\s+to do\s+-\s+Web\s+S0, S1/);
     s.ok(["task", "status", "S0", "done", "--topic", "t"]);
-    expect(s.ok(["task", "list", "--topic", "t"])).toMatch(/^S1\s+to do\s+Core$/m);
+    expect(s.ok(["task", "list", "--topic", "t"])).toMatch(/^S1\s+to do\s+-\s+Core$/m);
     const shown = s.json(["task", "show", "S2", "--topic", "t"]);
     expect(shown).toMatchObject({ key: "S2", waiting: true, dependsOn: ["S0", "S1"] });
     expect(s.ok(["task", "show", "S0", "--topic", "t"])).toContain("docs/plan.md");
     expect(s.json<any[]>(["task", "list", "--topic", "t"])).toHaveLength(3);
+  });
+
+  it("sizes tasks with --size and task size, case-insensitive, and clears with none", () => {
+    const s = withTopic();
+    expect(s.json(["task", "add", "A", "a", "--topic", "t", "--size", "m"]).size).toBe("M");
+    expect(s.json(["task", "add", "B", "b", "--topic", "t"]).size).toBeNull();
+    expect(s.exec(["task", "add", "C", "c", "--topic", "t", "--size", "huge"]).code).toBe(2);
+    expect(s.ok(["task", "size", "B", "XL", "--topic", "t"])).toBe("B is now size XL.");
+    expect(s.ok(["task", "list", "--topic", "t"])).toMatch(/^B\s+to do\s+XL\s+b$/m);
+    expect(s.ok(["task", "show", "A", "--topic", "t"])).toMatch(/size:\s+M/);
+    expect(s.json(["task", "size", "A", "none", "--topic", "t"]).size).toBeNull();
+    expect(s.exec(["task", "size", "A", "xxl", "--topic", "t"]).code).toBe(2);
   });
 
   it("changes status (with todo aliases), and depends --on / --remove", () => {

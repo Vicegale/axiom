@@ -11,8 +11,10 @@ import {
   PROVIDERS,
   type Ref,
   type RefType,
+  TASK_SIZES,
   TASK_STATUSES,
   type TaskDetail,
+  type TaskSize,
   type TaskStatus,
   TOPIC_STATUSES,
   type TopicStatus,
@@ -82,6 +84,13 @@ function parseTaskStatus(text: string): TaskStatus {
   return found;
 }
 
+/** A task size, case-insensitive (`m` is `M`). */
+function parseTaskSize(text: string): TaskSize {
+  const found = TASK_SIZES.find((s) => s === text.trim().toUpperCase());
+  if (!found) throw new UsageError(`invalid task size "${text}" (use ${TASK_SIZES.join(", ")})`);
+  return found;
+}
+
 /** Keys of the dependencies that are not done yet. */
 function waitsOn(task: TaskDetail, all: readonly TaskDetail[]): string[] {
   return task.dependsOn.filter((k) => all.find((t) => t.key === k)?.status !== "done");
@@ -92,6 +101,7 @@ function taskText(task: TaskDetail, all: readonly TaskDetail[], spec: string | n
   return [
     `${task.key}  ${task.title}`,
     `status:      ${task.status}${task.waiting ? " (waiting)" : ""}`,
+    `size:        ${task.size ?? "-"}`,
     `done when:   ${task.doneWhen ?? "-"}`,
     `spec:        ${spec ?? "-"}`,
     `waits on:    ${waits.length ? waits.join(", ") : "-"}`,
@@ -351,6 +361,7 @@ export function buildProgram(env: NodeJS.ProcessEnv, write: (s: string) => void)
     .argument("<key>", "short key, unique in the topic (S7, KC3)")
     .argument("<title>")
     .option("--done-when <text>", "what makes it done")
+    .option("--size <size>", `relative effort: ${TASK_SIZES.join(" | ")}`)
     .option("--spec <linkId|path>", "the spec link it belongs to (a path adds the link)")
     .option("--after <key>", "a task it waits for (repeatable)", collect, [])
     .option("--topic <topic>", "topic slug (default: current)")
@@ -363,6 +374,7 @@ export function buildProgram(env: NodeJS.ProcessEnv, write: (s: string) => void)
             key: key as string,
             title: title as string,
             doneWhen: o.doneWhen,
+            size: o.size === undefined ? undefined : parseTaskSize(o.size),
             specLinkId: o.spec === undefined ? undefined : specLinkId(ctx, topicRef, o.spec),
             dependsOn: o.after,
           },
@@ -385,6 +397,27 @@ export function buildProgram(env: NodeJS.ProcessEnv, write: (s: string) => void)
           ctx.actor,
         );
         return { data: t, text: `${t.key} is now ${t.status}.` };
+      }),
+    );
+
+  sub(task, "size", "set a task's size (or clear it with none)")
+    .argument("<key>")
+    .argument("<size>", `${TASK_SIZES.join(" | ")} | none`)
+    .option("--topic <topic>", "topic slug (default: current)")
+    .action(
+      run((ctx, [key, size], o) => {
+        const value =
+          (size as string).trim().toLowerCase() === "none" ? null : parseTaskSize(size as string);
+        const t = ctx.axiom.updateTask(
+          ctx.topic(o.topic),
+          key as string,
+          { size: value },
+          ctx.actor,
+        );
+        return {
+          data: t,
+          text: t.size ? `${t.key} is now size ${t.size}.` : `${t.key} has no size now.`,
+        };
       }),
     );
 
@@ -418,8 +451,14 @@ export function buildProgram(env: NodeJS.ProcessEnv, write: (s: string) => void)
           data: tasks,
           text: tasks.length
             ? table([
-                ["KEY", "STATUS", "TITLE", "WAITS ON"],
-                ...tasks.map((t) => [t.key, t.status, t.title, waitsOn(t, tasks).join(", ")]),
+                ["KEY", "STATUS", "SIZE", "TITLE", "WAITS ON"],
+                ...tasks.map((t) => [
+                  t.key,
+                  t.status,
+                  t.size ?? "-",
+                  t.title,
+                  waitsOn(t, tasks).join(", "),
+                ]),
               ])
             : "No tasks.",
         };

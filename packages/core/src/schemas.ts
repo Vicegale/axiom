@@ -18,6 +18,7 @@ import {
   STEWARD_MESSAGE_ROLES,
   STEWARD_SUGGESTION_KINDS,
   STEWARD_WAKE_TRIGGERS,
+  TASK_SIZES,
   TASK_STATUSES,
   TOPIC_STATUSES,
   WORK_ITEM_STATUSES,
@@ -27,6 +28,7 @@ import { AxiomError } from "./errors.js";
 export const topicStatusSchema = z.enum(TOPIC_STATUSES);
 export const workItemStatusSchema = z.enum(WORK_ITEM_STATUSES);
 export const taskStatusSchema = z.enum(TASK_STATUSES);
+export const taskSizeSchema = z.enum(TASK_SIZES);
 export const providerSchema = z.enum(PROVIDERS);
 export const linkKindSchema = z.enum(LINK_KINDS);
 export const monitorStateSchema = z.enum(MONITOR_STATES);

@@ -17,6 +17,10 @@ export type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number];
 export const TASK_STATUSES = ["to do", "wip", "blocked", "done"] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
+/** Relative effort, smallest first (01, Tasks). */
+export const TASK_SIZES = ["XS", "S", "M", "L", "XL"] as const;
+export type TaskSize = (typeof TASK_SIZES)[number];
+
 export const VIEWS = ["attention", "ongoing", "monitoring", "piles", "closed"] as const;
 export type View = (typeof VIEWS)[number];
 

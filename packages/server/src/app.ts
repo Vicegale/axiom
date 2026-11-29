@@ -20,8 +20,11 @@ import {
   TOPIC_STATUSES,
   type TopicDetail,
   type TopicSummary,
+  slugSchema,
+  taskSizeSchema,
   taskStatusSchema,
   topicStatusSchema,
+  workItemStatusSchema,
   VIEWS,
 } from "@axiom/core";
 import { type Context, Hono } from "hono";
@@ -113,6 +116,22 @@ const chatModel = z
 const bodies = {
   status: z.strictObject({ status: topicStatusSchema, reason: z.string().optional() }),
   taskStatus: z.strictObject({ status: taskStatusSchema }),
+  taskUpdate: z.strictObject({ size: taskSizeSchema.nullable().optional() }),
+  workItemNew: z.strictObject({
+    slug: slugSchema,
+    title: z.string().trim().min(1),
+    jira: z
+      .strictObject({ key: z.string().trim().min(1), url: z.string().trim().min(1) })
+      .optional(),
+  }),
+  workItemUpdate: z.strictObject({
+    title: z.string().trim().min(1).optional(),
+    jira: z
+      .strictObject({ key: z.string().trim().min(1), url: z.string().trim().min(1) })
+      .nullable()
+      .optional(),
+  }),
+  workItemStatus: z.strictObject({ status: workItemStatusSchema }),
   mute: z.strictObject({ muted: z.boolean() }),
   linkUpdate: z.strictObject({
     target: z.string().optional(),
@@ -367,6 +386,13 @@ export function createApp(ctx: AppContext): Hono {
     const slug = c.req.param("slug");
     const key = c.req.param("key");
     return c.json(write(() => ax.setTaskStatus(slug, key, body.status, owner)));
+  });
+
+  app.patch("/api/topics/:slug/tasks/:key", async (c) => {
+    const body = parse(bodies.taskUpdate, await json(c));
+    const slug = c.req.param("slug");
+    const key = c.req.param("key");
+    return c.json(write(() => ax.updateTask(slug, key, body, owner)));
   });
 
   app.patch("/api/topics/:slug/links/:id", async (c) => {
@@ -667,36 +693,120 @@ export function createApp(ctx: AppContext): Hono {
   const count = (sql: string, id: number): number =>
     (ax.db.prepare(sql).get(id) as { n: number }).n;
 
-  app.get("/api/tickets", (c) =>
-    c.json(
-      ax.listTickets().map((t) => ({
-        ...t,
-        locked: t.jiraKey !== null,
-        topicCount: count("SELECT count(*) AS n FROM topic_ticket WHERE ticket_id = ?", t.id),
-        epics: ax.listTicketEpics(t.id).map((e) => ({ slug: e.slug, title: e.title })),
+  const ticketCount = (epicId: number) =>
+    count("SELECT count(*) AS n FROM ticket_epic WHERE epic_id = ?", epicId);
+  // Topics directly under the epic plus topics under its tickets, each counted once.
+  const epicTopicCount = (epicId: number) =>
+    count(
+      `SELECT count(DISTINCT topic_id) AS n FROM (
+         SELECT topic_id FROM topic_epic WHERE epic_id = ?1
+         UNION ALL
+         SELECT topic_ticket.topic_id FROM topic_ticket
+           JOIN ticket_epic ON ticket_epic.ticket_id = topic_ticket.ticket_id
+           WHERE ticket_epic.epic_id = ?1)`,
+      epicId,
+    );
+  const ticketItem = (t: Ticket) => ({
+    ...t,
+    locked: t.jiraKey !== null,
+    topicCount: count("SELECT count(*) AS n FROM topic_ticket WHERE ticket_id = ?", t.id),
+    epics: ax.listTicketEpics(t.id).map((e) => ({ slug: e.slug, title: e.title })),
+  });
+  const epicItem = (e: Epic) => ({
+    ...e,
+    locked: e.jiraKey !== null,
+    ticketCount: ticketCount(e.id),
+    topicCount: epicTopicCount(e.id),
+  });
+  /** A ticket's page: the ticket, its epics and the topics under it. */
+  const ticketPage = (slug: string) => {
+    const t = ax.getTicket(slug);
+    return { ...ticketItem(t), topics: ax.listTopicsUnder("ticket", t.id).map(listItem) };
+  };
+  /** An epic's page: the epic, its tickets (each with its topics) and its direct topics. */
+  const epicPage = (slug: string) => {
+    const e = ax.getEpic(slug);
+    return {
+      ...epicItem(e),
+      tickets: ax.listEpicTickets(e.id).map((t) => ({
+        ...ticketItem(t),
+        topics: ax.listTopicsUnder("ticket", t.id).map(listItem),
       })),
-    ),
-  );
+      topics: ax.listTopicsUnder("epic", e.id).map(listItem),
+    };
+  };
+  const parentKind = (kind: string): "ticket" | "epic" => {
+    if (kind !== "ticket" && kind !== "epic") throw bad(`unknown parent kind "${kind}"`);
+    return kind;
+  };
 
-  app.get("/api/epics", (c) =>
-    c.json(
-      ax.listEpics().map((e) => ({
-        ...e,
-        locked: e.jiraKey !== null,
-        ticketCount: count("SELECT count(*) AS n FROM ticket_epic WHERE epic_id = ?", e.id),
-        // Topics directly under the epic plus topics under its tickets, each counted once.
-        topicCount: count(
-          `SELECT count(DISTINCT topic_id) AS n FROM (
-             SELECT topic_id FROM topic_epic WHERE epic_id = ?1
-             UNION ALL
-             SELECT topic_ticket.topic_id FROM topic_ticket
-               JOIN ticket_epic ON ticket_epic.ticket_id = topic_ticket.ticket_id
-               WHERE ticket_epic.epic_id = ?1)`,
-          e.id,
-        ),
-      })),
-    ),
-  );
+  app.get("/api/tickets", (c) => c.json(ax.listTickets().map(ticketItem)));
+  app.get("/api/epics", (c) => c.json(ax.listEpics().map(epicItem)));
+  app.get("/api/tickets/:slug", (c) => c.json(ticketPage(c.req.param("slug"))));
+  app.get("/api/epics/:slug", (c) => c.json(epicPage(c.req.param("slug"))));
+
+  app.post("/api/tickets", async (c) => {
+    const body = parse(bodies.workItemNew, await json(c));
+    const t = write(() => ax.createTicket(body, owner));
+    return c.json(ticketPage(t.slug), 201);
+  });
+  app.post("/api/epics", async (c) => {
+    const body = parse(bodies.workItemNew, await json(c));
+    const e = write(() => ax.createEpic(body, owner));
+    return c.json(epicPage(e.slug), 201);
+  });
+  app.patch("/api/tickets/:slug", async (c) => {
+    const body = parse(bodies.workItemUpdate, await json(c));
+    write(() => ax.updateTicket(c.req.param("slug"), body, owner));
+    return c.json(ticketPage(c.req.param("slug")));
+  });
+  app.patch("/api/epics/:slug", async (c) => {
+    const body = parse(bodies.workItemUpdate, await json(c));
+    write(() => ax.updateEpic(c.req.param("slug"), body, owner));
+    return c.json(epicPage(c.req.param("slug")));
+  });
+  app.post("/api/tickets/:slug/status", async (c) => {
+    const body = parse(bodies.workItemStatus, await json(c));
+    write(() => ax.setTicketStatus(c.req.param("slug"), body.status, owner));
+    return c.json(ticketPage(c.req.param("slug")));
+  });
+  app.post("/api/epics/:slug/status", async (c) => {
+    const body = parse(bodies.workItemStatus, await json(c));
+    write(() => ax.setEpicStatus(c.req.param("slug"), body.status, owner));
+    return c.json(epicPage(c.req.param("slug")));
+  });
+
+  // A ticket's epics.
+  app.put("/api/tickets/:slug/epics/:epic", (c) => {
+    write(() => ax.addTicketToEpic(c.req.param("slug"), c.req.param("epic"), owner));
+    return c.json(ticketPage(c.req.param("slug")));
+  });
+  app.delete("/api/tickets/:slug/epics/:epic", (c) => {
+    write(() => ax.removeTicketFromEpic(c.req.param("slug"), c.req.param("epic"), owner));
+    return c.json(ticketPage(c.req.param("slug")));
+  });
+
+  // A topic's tickets and epics.
+  app.put("/api/topics/:slug/parents/:kind/:parent", (c) => {
+    const slug = c.req.param("slug");
+    const parent = c.req.param("parent");
+    write(() =>
+      parentKind(c.req.param("kind")) === "ticket"
+        ? ax.addTopicToTicket(slug, parent, owner)
+        : ax.addTopicToEpic(slug, parent, owner),
+    );
+    return c.json(detail(ax.getTopic(slug)));
+  });
+  app.delete("/api/topics/:slug/parents/:kind/:parent", (c) => {
+    const slug = c.req.param("slug");
+    const parent = c.req.param("parent");
+    write(() =>
+      parentKind(c.req.param("kind")) === "ticket"
+        ? ax.removeTopicFromTicket(slug, parent, owner)
+        : ax.removeTopicFromEpic(slug, parent, owner),
+    );
+    return c.json(detail(ax.getTopic(slug)));
+  });
 
   // ---- notifications and settings ----------------------------------------
 

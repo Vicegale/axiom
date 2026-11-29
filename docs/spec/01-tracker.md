@@ -43,6 +43,17 @@ A **task** is a unit of work inside a topic, such as a row of a build plan (`S7`
 - **Dependencies:** a task can depend on several tasks of the same topic. Cycles are rejected. A task whose dependencies are not all `done` is shown as waiting on them.
 - **Threads:** a thread can say which task it works on (`axiom thread attach <topic> --task S7`, or later `axiom thread task S7`). While that thread is working, a `to do` or `blocked` task becomes `wip` automatically (a `done` task stays done). Stopping does not change the task; the agent sets `done` or `blocked`.
 - **On screen:** the topic page has a Tasks section (per spec, with progress such as 5/8 done) and a separate **dependency graph** section, drawn on the dotted grid (09).
+- **Size** (added 2026-11-29, owner: "Tasks from specs should have a nullable size (XS, S, M, L, XL). Agents should be encouraged to add these sizes when coming up with specs"): optional, one of `XS`, `S`, `M`, `L`, `XL`. Sizes are relative effort, not time: `XS` a trivial edit, `S` a small contained change, `M` a typical slice, `L` a large slice touching several areas, `XL` several sessions (a hint to split it). Agents set it when they add a task (the skill asks them to); anyone may change or clear it. A size change is not a history entry. Shown on the task row only; no totals.
+
+## Managing the tracker from the UI (added 2026-11-29)
+
+Owner: "I'd like to be able to manage status and relationships in axiom directly: set the status for a spec task (in case an agent forgets), or a topic; view the topics under a ticket or an epic, and have ticket and epic specific views."
+
+- **Task status and size** are set from the task row on the topic page.
+- **Topic status** is set from the topic page header. The owner may set any status (as with the CLI); a later thread event recomputes it as usual.
+- **Parents:** the topic page lists its tickets and epics and lets the owner add or remove them, picking an existing ticket or epic or creating one there (title, optional Jira key and URL).
+- **Ticket and epic pages** (`/ticket/<slug>`, `/epic/<slug>`): title, status (settable when not linked to Jira), Jira key and status, an edit of title and Jira link, the parent epics (a ticket's, editable like a topic's parents), the tickets under an epic, and the topics under it with their status and task progress. An epic lists its direct topics and, per ticket, the topics under that ticket.
+- **Navigation:** a "Tickets & epics" section in the Inbox rail lists every epic and ticket with its topic count; parent chips on a topic link to the parent's page. The Console tree's epic and ticket rows open the same pages.
 
 ## Statuses
 
@@ -154,6 +165,8 @@ Everything else is an attached record: threads, specs, artifacts, PRs, links, an
 - 2026-11-25: `stale` is a new topic status. The prompt appears when a topic has been `idle` with no activity for N days (N configurable; default to be set when building, 14 suggested).
 - 2026-11-25: Topics are closed by moving them to `done`, either by an agent on its own or by the owner. That is the main defence against stale topics.
 - 2026-11-26: An agent that stops while its own background commands still run (shells, monitors) moves to `monitoring`, not `idle`, with no monitor target needed (owner). See "When an agent stops".
+- 2026-11-29: Tasks have an optional size (`XS`–`XL`, relative effort); agents are encouraged to set it; shown on the task row only (owner). See Tasks.
+- 2026-11-29: The owner manages status and parents from the UI: task status and size, topic status, a topic's and a ticket's parents (existing or created there), and ticket and epic pages listing their topics, reached from a rail section and from parent chips (owner). See "Managing the tracker from the UI".
 
 ## Open questions
 
