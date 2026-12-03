@@ -164,8 +164,23 @@ export const DEFAULT_STEWARD_SETTINGS: StewardSettings = {
   sources: { github: true, slack: true, googleDrive: true, otherConnectors: true },
 };
 
+/** The Review section of Settings (spec 10, Decision 9). */
+export const reviewSettingsSchema = z.strictObject({
+  ai: z.boolean(),
+  plan: z.strictObject({ model: z.string().trim().min(1).max(100), effort: z.enum(EFFORT_LEVELS) }),
+  timeoutMin: z.number().int().min(1).max(60),
+});
+export type ReviewSettings = z.infer<typeof reviewSettingsSchema>;
+
+export const DEFAULT_REVIEW_SETTINGS: ReviewSettings = {
+  ai: true,
+  plan: { model: "sonnet", effort: "medium" },
+  timeoutMin: 5,
+};
+
 export const settingSchemas = {
   steward: stewardSettingsSchema,
+  review: reviewSettingsSchema,
   mutedKinds: z.array(notificationKindSchema),
   staleAfterDays: z.number().int().positive(),
   summaries: z.strictObject({ enabled: z.boolean() }),

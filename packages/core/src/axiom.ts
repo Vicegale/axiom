@@ -57,6 +57,7 @@ import {
   viewsOfTopic,
 } from "./rules.js";
 import {
+  DEFAULT_REVIEW_SETTINGS,
   DEFAULT_STEWARD_SETTINGS,
   effortSchema,
   entryDataSchemas,
@@ -4123,6 +4124,7 @@ export class Axiom {
     if (key === "summaries") return { enabled: true };
     if (key === "approvalTimeoutSec") return DEFAULT_APPROVAL_TIMEOUT_SEC;
     if (key === "t3Pin") return { ...DEFAULT_T3_PIN };
+    if (key === "review") return structuredClone(DEFAULT_REVIEW_SETTINGS);
     return undefined;
   }
 

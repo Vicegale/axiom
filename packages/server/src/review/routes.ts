@@ -1,6 +1,7 @@
-import { AxiomError } from "@axiom/core";
+import { AxiomError, type ReviewSettings } from "@axiom/core";
 import type { Context, Hono } from "hono";
 import { z } from "zod";
+import type { ReviewPlans } from "./plan.js";
 import { ReviewPlatformError } from "./platform.js";
 import { type ReviewService, SHA } from "./service.js";
 
@@ -21,7 +22,12 @@ function error(code: string, message: string) {
 }
 
 /** `/api/review/*` (spec 10, API). Platform failures are 502 with the CLI's message. */
-export function registerReviewRoutes(app: Hono, service: ReviewService): void {
+export function registerReviewRoutes(
+  app: Hono,
+  service: ReviewService,
+  plans: ReviewPlans,
+  settings: () => ReviewSettings,
+): void {
   const guarded =
     (fn: (c: Context, id: string) => Promise<Response> | Response) => async (c: Context) => {
       try {
@@ -36,6 +42,12 @@ export function registerReviewRoutes(app: Hono, service: ReviewService): void {
       }
     };
   const target = (id: string) => service.target(id);
+
+  // Before `/api/review/:id`, which would take "settings" for an id. R7 adds the ask box's lists.
+  app.get("/api/review/settings", (c) => {
+    const s = settings();
+    return c.json({ ai: s.ai, plan: s.plan, timeoutMs: s.timeoutMin * 60_000 });
+  });
 
   app.get(
     "/api/review/:id",
@@ -89,6 +101,19 @@ export function registerReviewRoutes(app: Hono, service: ReviewService): void {
       }
       service.setViewed(target(id).id, r.data.viewed, r.data.files);
       return c.json(service.viewed(target(id).id));
+    }),
+  );
+
+  app.get(
+    "/api/review/:id/plan",
+    guarded(async (c, id) => c.json(plans.state(target(id)))),
+  );
+
+  app.post(
+    "/api/review/:id/plan",
+    guarded(async (c, id) => {
+      const force = c.req.query("force") === "true";
+      return c.json(await plans.start(target(id), force), 202);
     }),
   );
 }
