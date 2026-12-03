@@ -105,3 +105,4 @@ On Axiom's Settings page, a **Review** section (Decision 9): AI on or off (defau
 4. Navigation: a **Review** entry next to Desk and Steward in every layout. OK?
    - Answered 2026-12-03: yes (Decision 11).
 5. T3 questions: does `t3 thread start <path inside the project>` run the thread in that folder, or in the project's root? If the root, Axiom registers each checkout as its own T3 project, or names the checkout's path in the prompt. R7 checks this first.
+   - Answered 2026-12-03 (R7 probe): the thread runs in the project's root, not the sub-folder. Axiom registers one T3 project, "Axiom review checkouts", for `<dir of the Axiom DB>/review/repos` and names the checkout's absolute path in the prompt. T3 threads run in that project's runtime mode (full access), so the clean-check after each answer stays essential.

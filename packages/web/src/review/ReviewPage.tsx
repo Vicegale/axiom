@@ -6,6 +6,8 @@ import { isTyping, useShell } from "../layouts/shared/useShell";
 import { setDocTitle } from "../lib/docTitle";
 import { usePaneSize } from "../lib/panes";
 import { readStored, writeStored } from "../lib/storage";
+import type { AskContext } from "./ask/useAskLayer";
+import { useQuestions } from "./ask/useQuestions";
 import { DiffPane } from "./DiffPane";
 import { parseReviewTarget, type ReviewTarget } from "./lib/review-id";
 import { useViewSettings } from "./lib/viewSettings";
@@ -223,6 +225,21 @@ function Review({ target }: { target: ReviewTarget }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [select, setLayout, toggleViewed]);
+  // Questions about lines (R7): hidden entirely when AI is off.
+  const questions = useQuestions(target.id);
+  const askContext = useMemo<AskContext | undefined>(
+    () =>
+      questions && data
+        ? {
+            state: questions,
+            target,
+            headSha: data.pr.headSha,
+            changed: new Set(data.diff.files.map((f) => f.path)),
+            openFile: select,
+          }
+        : undefined,
+    [questions, data, target, select],
+  );
 
   const reload = () => {
     setProblem(null);
@@ -344,6 +361,7 @@ function Review({ target }: { target: ReviewTarget }) {
                   checked: isViewed(selected, viewed.marks),
                   onChange: (c) => viewed.toggle([selected], c),
                 }}
+                ask={askContext}
               />
             ) : (
               <p className="empty">Choose a file.</p>

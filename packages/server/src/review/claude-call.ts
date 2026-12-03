@@ -87,7 +87,12 @@ export async function runReviewCall(o: ReviewCallOptions): Promise<ReviewCallRes
     throw new Error("Claude Code did not return a JSON reply");
   }
   const text = typeof envelope.result === "string" ? envelope.result : "";
-  if (envelope.is_error === true) throw new Error(text || "Claude Code reported an error");
+  if (envelope.is_error === true) {
+    if (envelope.subtype === "error_max_turns") {
+      throw new Error("Claude Code ran out of turns before it had an answer");
+    }
+    throw new Error(text || "Claude Code reported an error");
+  }
 
   let data: unknown;
   const structured = envelope.structured_output;

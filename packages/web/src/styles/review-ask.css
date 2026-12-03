@@ -1,0 +1,72 @@
+/* Review: questions about lines (spec 10, Ask about lines) */
+
+/* The chat-bubble button at a code line's right edge: floats right, and sticks to the pane's edge in a wide row. */
+.rv-code { position: relative; }
+.rv-askbtn {
+  float: right; position: sticky; right: 0.375rem; z-index: 1; display: inline-grid; place-items: center;
+  width: 1.375rem; height: 1.25rem; margin: 0.0625rem 0 0 0.5rem; padding: 0; border: 1px solid var(--line-strong);
+  border-radius: 0.25rem; background: var(--panel); color: var(--text-2); cursor: pointer; opacity: 0;
+}
+.rv-r:hover .rv-askbtn, .rv-askbtn:focus-visible, .rv-askbtn[aria-pressed="true"] { opacity: 1; }
+.rv-askbtn:hover { color: var(--text); border-color: var(--text-3); background: var(--raised); }
+.rv-askbtn[aria-pressed="true"] { color: var(--focus); border-color: var(--focus); }
+@media (hover: none) { .rv-askbtn { opacity: 0.7; } }
+.rv-r[data-sel] > td, td[data-sel] { background-image: linear-gradient(color-mix(in srgb, var(--focus) 18%, transparent), color-mix(in srgb, var(--focus) 18%, transparent)); }
+
+/* The row under a line that holds the ask box or a thread */
+.rv-askrow > td { padding: 0; background: var(--panel); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); white-space: normal; }
+.rv-ask-slot { position: sticky; left: 0; display: grid; gap: 0.5rem; max-width: 46rem; padding: 0.5rem 0.625rem; font: 0.8125rem/1.5 var(--font-sans); }
+.rv-ask-above { display: grid; gap: 0.5rem; max-width: 46rem; padding: 0.625rem 0.875rem 0; font: 0.8125rem/1.5 var(--font-sans); }
+
+/* The ask box */
+.rv-askbox { display: grid; gap: 0.375rem; padding: 0.5rem 0.625rem; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--bg); }
+.rv-ask-label { font-size: 0.75rem; font-weight: 600; color: var(--text-2); }
+.rv-ask-text {
+  width: 100%; min-height: 3.5rem; box-sizing: border-box; padding: 0.375rem 0.5rem; resize: vertical; border: 1px solid var(--control);
+  border-radius: var(--radius); background: var(--panel); color: var(--text); font: inherit;
+}
+.rv-ask-text:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.rv-ask-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 0.375rem 0.5rem; }
+.rv-ask-hint { flex: 1 1 14rem; font-size: 0.6875rem; color: var(--text-3); }
+.rv-ask-pickers { display: inline-flex; gap: 0.25rem; flex-wrap: wrap; }
+.rv-ask-pickers select {
+  height: 1.375rem; max-width: 9.5rem; padding: 0 0.25rem; border: 1px solid var(--control); border-radius: var(--radius);
+  background: var(--panel); color: var(--text); font: 0.7188rem var(--font-sans);
+}
+.rv-ask-error { margin: 0; font-size: 0.75rem; color: color-mix(in srgb, var(--st-error) var(--ink-mix), var(--text)); }
+
+/* A thread */
+.rv-thread { border: 1px solid var(--line-strong); border-left: 3px solid var(--focus); border-radius: var(--radius); background: var(--bg); }
+.rv-thread[data-stale] { border-left-color: var(--st-hitl); }
+.rv-thread-head {
+  display: flex; align-items: center; gap: 0.375rem; width: 100%; padding: 0.3125rem 0.625rem; border: 0; background: transparent;
+  color: var(--text); font: 600 0.75rem var(--font-sans); text-align: left; cursor: pointer;
+}
+.rv-thread-head:hover { background: var(--raised); }
+.rv-thread-chev { color: var(--text-3); width: 0.75rem; }
+.rv-thread-run { font-weight: 400; color: var(--text-2); white-space: pre; }
+.rv-thread-body { display: grid; gap: 0.625rem; padding: 0.25rem 0.75rem 0.75rem; justify-items: start; }
+.rv-turn { display: grid; gap: 0.375rem; width: 100%; min-width: 0; }
+.rv-q { margin: 0; padding: 0.25rem 0.5rem; border-radius: var(--radius); background: var(--raised); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rv-running { margin: 0; font-size: 0.75rem; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.rv-fail { margin: 0; padding: 0.375rem 0.5rem; border: 1px solid color-mix(in srgb, var(--st-error) 60%, transparent); border-radius: var(--radius); background: color-mix(in srgb, var(--st-error) 8%, transparent); font-size: 0.75rem; color: color-mix(in srgb, var(--st-error) var(--ink-mix), var(--text)); overflow-wrap: anywhere; }
+.rv-answer { min-width: 0; display: grid; gap: 0.5rem; }
+.rv-answer-body { max-width: none; font-size: 0.8125rem; line-height: 1.55; }
+.rv-answer-body > :last-child { margin-bottom: 0; }
+.rv-answer-body p, .rv-answer-body ul, .rv-answer-body ol, .rv-answer-body pre, .rv-answer-body .dv-table, .rv-answer-body figure { margin-bottom: 0.625rem; }
+.rv-answer-body pre { font-size: 0.75rem; }
+.rv-cites { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
+.rv-cite {
+  display: inline-block; padding: 0.0625rem 0.4375rem; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--panel);
+  color: var(--text); font: 0.6875rem var(--font-mono); text-decoration: none; cursor: pointer;
+}
+.rv-cite:hover { border-color: var(--focus); color: var(--focus); }
+.rv-meta { margin: 0; font-size: 0.6875rem; color: var(--text-3); }
+.rv-meta a { color: var(--focus); }
+
+/* Mermaid in an answer: shrunk to the frame, at most 480px tall until opened */
+.rv-diagram { display: grid; gap: 0.25rem; justify-items: start; margin: 0 0 0.625rem; max-width: 100%; }
+.rv-diagram-box { max-width: 100%; overflow: hidden; }
+.rv-diagram-box[data-clipped] { overflow: auto; }
+.rv-diagram .dv-mermaid { margin: 0; font-size: 13px; }
+.rv-diagram .dv-mermaid-svg svg { max-width: 100%; height: auto; }

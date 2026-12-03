@@ -1,9 +1,38 @@
-import { AxiomError, type ReviewSettings } from "@axiom/core";
+import { AxiomError, EFFORT_LEVELS, type ReviewSettings } from "@axiom/core";
 import type { Context, Hono } from "hono";
 import { z } from "zod";
+import { COMPOSE_OPTIONS } from "../sending.js";
 import type { ReviewPlans } from "./plan.js";
 import { ReviewPlatformError } from "./platform.js";
+import type { ReviewQuestions } from "./questions.js";
+import { T3_INSTANCES } from "./questions.js";
 import { type ReviewService, SHA } from "./service.js";
+
+const questionBody = z.strictObject({
+  path: z.string().min(1).max(4096).optional(),
+  side: z.enum(["old", "new"]).optional(),
+  start: z.number().int().optional(),
+  end: z.number().int().optional(),
+  threadId: z.string().min(1).max(100).optional(),
+  question: z.string(),
+  tool: z.enum(["claude-code", "t3"]),
+  model: z.string().min(1).max(100),
+  effort: z.string().min(1).max(20),
+});
+
+/** What the ask box offers (spec 10, Picking who answers): the Desk composer's lists, plus Claude Code's own aliases. */
+export function askOptions() {
+  return {
+    tools: ["claude-code", "t3"] as const,
+    claudeCode: { models: ["haiku", "sonnet", "opus"], efforts: [...EFFORT_LEVELS] },
+    t3: {
+      instances: [...T3_INSTANCES],
+      models: [...COMPOSE_OPTIONS.providers.t3.models],
+      efforts: [...COMPOSE_OPTIONS.providers.t3.efforts],
+    },
+    default: { tool: "claude-code", model: "sonnet", effort: "medium" },
+  };
+}
 
 const viewedBody = z.strictObject({
   viewed: z.boolean(),
@@ -27,6 +56,7 @@ export function registerReviewRoutes(
   service: ReviewService,
   plans: ReviewPlans,
   settings: () => ReviewSettings,
+  questions: ReviewQuestions,
 ): void {
   const guarded =
     (fn: (c: Context, id: string) => Promise<Response> | Response) => async (c: Context) => {
@@ -43,10 +73,10 @@ export function registerReviewRoutes(
     };
   const target = (id: string) => service.target(id);
 
-  // Before `/api/review/:id`, which would take "settings" for an id. R7 adds the ask box's lists.
+  // Before `/api/review/:id`, which would take "settings" for an id.
   app.get("/api/review/settings", (c) => {
     const s = settings();
-    return c.json({ ai: s.ai, plan: s.plan, timeoutMs: s.timeoutMin * 60_000 });
+    return c.json({ ai: s.ai, plan: s.plan, timeoutMs: s.timeoutMin * 60_000, ask: askOptions() });
   });
 
   app.get(
@@ -114,6 +144,34 @@ export function registerReviewRoutes(
     guarded(async (c, id) => {
       const force = c.req.query("force") === "true";
       return c.json(await plans.start(target(id), force), 202);
+    }),
+  );
+
+  app.get(
+    "/api/review/:id/questions",
+    guarded(async (c, id) => c.json(questions.list(target(id).id))),
+  );
+
+  app.post(
+    "/api/review/:id/questions",
+    guarded(async (c, id) => {
+      let body: unknown;
+      try {
+        body = await c.req.json();
+      } catch {
+        throw new AxiomError("validation", "request body must be valid JSON");
+      }
+      const r = questionBody.safeParse(body);
+      if (!r.success) {
+        throw new AxiomError(
+          "validation",
+          r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "),
+        );
+      }
+      return c.json(
+        await questions.ask(target(id), r.data as Parameters<ReviewQuestions["ask"]>[1]),
+        202,
+      );
     }),
   );
 }

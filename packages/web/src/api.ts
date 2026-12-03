@@ -8,6 +8,7 @@ import type {
   TopicStatus,
   WorkItemStatus,
 } from "./lib/domain";
+import type { AskBody, ReviewQuestion } from "./review/ask/types";
 import type { PlanState, ReviewSettingsView } from "./review/plan/types";
 import type { ReviewData, ReviewViewName, ViewedMark } from "./review/types";
 
@@ -725,6 +726,10 @@ export const api = {
   reviewPlan: (id: string) => request<PlanState>("GET", `/api/review/${enc(id)}/plan`),
   startReviewPlan: (id: string, force: boolean) =>
     request<PlanState>("POST", `/api/review/${enc(id)}/plan${force ? "?force=true" : ""}`),
+  reviewQuestions: (id: string) =>
+    request<ReviewQuestion[]>("GET", `/api/review/${enc(id)}/questions`),
+  askReview: (id: string, body: AskBody) =>
+    request<ReviewQuestion>("POST", `/api/review/${enc(id)}/questions`, body),
   topics: () => request<TopicListItem[]>("GET", "/api/topics?all=1"),
   topic: (slug: string) => request<TopicDetailData>("GET", `/api/topics/${enc(slug)}`),
   tasks: (slug: string) => request<TaskItem[]>("GET", `/api/topics/${enc(slug)}/tasks`),
