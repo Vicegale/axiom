@@ -47,6 +47,8 @@ export interface ReviewDiff {
   fetchedAt: string;
   /** The view this diff is (not always the one asked for). */
   view: ReviewViewName;
+  /** The base the effective diff was cut from (read the base side of a patch there); null for the real view. */
+  effectiveBase: string | null;
   note: string | null;
 }
 
