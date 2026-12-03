@@ -11,7 +11,9 @@ import { parseReviewTarget, type ReviewTarget } from "./lib/review-id";
 import { useViewSettings } from "./lib/viewSettings";
 import { FileList } from "./list/FileList";
 import { isViewed, listOrder } from "./list/model";
+import { groupByPlan, planOrder } from "./list/plan";
 import { useDiffMode, useLayoutChoice } from "./pane/layout";
+import { usePlanView } from "./plan/usePlanView";
 import { ReviewBar } from "./ReviewBar";
 import { ReviewHeader } from "./ReviewHeader";
 import { useNewCommits, useReviewData, useViewed } from "./useReviewData";
@@ -136,18 +138,6 @@ function Review({ target }: { target: ReviewTarget }) {
   }, []);
   const [layout, setLayout] = useLayoutChoice();
   const { mode, locked } = useDiffMode(paneEl, layout, selected?.status);
-  // Previous / Next follow the list's order. By reading plan (R6) must feed its own order here.
-  const order = useMemo(
-    () =>
-      files
-        ? listOrder(
-            files,
-            settings.groupBy === "folder" ? "folder" : "type",
-            settings.typeOrder,
-          ).map((f) => f.path)
-        : [],
-    [files, settings.groupBy, settings.typeOrder],
-  );
   const select = useCallback(
     (path: string) => {
       navigate(hrefFor(path), { replace: true });
@@ -157,6 +147,33 @@ function Review({ target }: { target: ReviewTarget }) {
     },
     [navigate, hrefFor, setClosed],
   );
+
+  // The reading plan: its bar, topics and picker (R6). `plan.settings` falls back from By reading
+  // plan to By type until a plan exists.
+  const plan = usePlanView({
+    id: target.id,
+    headSha: data?.pr.headSha,
+    files,
+    viewed: viewed.marks,
+    settings,
+    onSettings: setSettings,
+    selectedPath,
+    select,
+  });
+
+  // Previous / Next (and later j/k) follow the list's order: the plan's order when the list is
+  // grouped by reading plan, otherwise By type or By folder.
+  const shown = plan.settings;
+  const topics = plan.view.topics;
+  const order = useMemo(() => {
+    if (!files) return [];
+    if (shown.groupBy === "plan" && topics) {
+      return planOrder(groupByPlan(files, topics)).map((f) => f.path);
+    }
+    return listOrder(files, shown.groupBy === "folder" ? "folder" : "type", shown.typeOrder).map(
+      (f) => f.path,
+    );
+  }, [files, shown.groupBy, shown.typeOrder, topics]);
 
   const reload = () => {
     setProblem(null);
@@ -250,8 +267,9 @@ function Review({ target }: { target: ReviewTarget }) {
               files={data.diff.files}
               viewed={viewed.marks}
               selected={selectedPath}
-              settings={settings}
+              settings={plan.settings}
               onSettings={setSettings}
+              plan={plan.view}
               onSelect={select}
               onToggle={viewed.toggle}
               hrefFor={hrefFor}

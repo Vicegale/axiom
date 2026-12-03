@@ -54,7 +54,8 @@ describe("Settings page", () => {
     const jira = (await screen.findByLabelText("Jira status changed")) as HTMLInputElement;
     expect(jira.checked).toBe(false);
     expect((screen.getByLabelText("Thread error") as HTMLInputElement).checked).toBe(true);
-    expect(screen.getAllByRole("checkbox")).toHaveLength(8);
+    // Eight notification kinds, and the Review section's AI box.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(9);
     fireEvent.click(screen.getByLabelText("Thread error"));
     await waitFor(() =>
       expect(server.called("PUT", "/api/settings")[0]?.body).toEqual({
@@ -64,6 +65,40 @@ describe("Settings page", () => {
     fireEvent.click(screen.getByLabelText("Jira status changed"));
     await waitFor(() =>
       expect(server.called("PUT", "/api/settings")[1]?.body).toEqual({ mutedKinds: ["error"] }),
+    );
+  });
+
+  it("has a Review section: AI on, Sonnet, medium, 5 minutes, saved as a whole", async () => {
+    open();
+    const ai = (await screen.findByLabelText("AI on the review page")) as HTMLInputElement;
+    expect(ai.checked).toBe(true);
+    expect((screen.getByLabelText("Reading plan model") as HTMLSelectElement).value).toBe("sonnet");
+    expect((screen.getByLabelText("Effort") as HTMLSelectElement).value).toBe("medium");
+    const mins = screen.getByLabelText(
+      "Minutes before a review call is stopped",
+    ) as HTMLInputElement;
+    expect(mins.value).toBe("5");
+    fireEvent.click(ai);
+    await waitFor(() =>
+      expect(server.called("PUT", "/api/settings")[0]?.body).toEqual({
+        review: { ai: false, plan: { model: "sonnet", effort: "medium" }, timeoutMin: 5 },
+      }),
+    );
+    fireEvent.change(screen.getByLabelText("Reading plan model"), { target: { value: "opus" } });
+    await waitFor(() =>
+      expect(server.called("PUT", "/api/settings")[1]?.body).toMatchObject({
+        review: { plan: { model: "opus", effort: "medium" } },
+      }),
+    );
+    // The section remounts when the saved settings change, so look the box up again.
+    fireEvent.change(screen.getByLabelText("Minutes before a review call is stopped"), {
+      target: { value: "9" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save the review timeout" }));
+    await waitFor(() =>
+      expect(server.called("PUT", "/api/settings")[2]?.body).toMatchObject({
+        review: { timeoutMin: 9 },
+      }),
     );
   });
 

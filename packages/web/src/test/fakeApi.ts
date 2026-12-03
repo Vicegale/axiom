@@ -250,6 +250,7 @@ export class FakeServer {
     layout: "inbox",
     theme: "dark",
     steward: structuredClone(STEWARD_DEFAULTS),
+    review: { ai: true, plan: { model: "sonnet", effort: "medium" }, timeoutMin: 5 },
   };
   /** The Steward page's data (GET /api/steward). */
   steward: StewardView = emptyStewardView();

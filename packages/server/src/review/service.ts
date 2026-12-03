@@ -168,6 +168,18 @@ export class ReviewService {
     return row ? this.fromRow(prId, head, "effective", row.effective_base, row) : null;
   }
 
+  /** The newest stored diff of the PR, of any head and view: what the page last showed (plans and questions use it). */
+  latestDiff(prId: string): ReviewDiff | null {
+    const row = this.o.db
+      .prepare(
+        "SELECT head_sha, view, effective_base, base_sha, truncated, note, files, fetched_at FROM review_diff WHERE pr_id = ? ORDER BY fetched_at DESC, rowid DESC LIMIT 1",
+      )
+      .get(prId) as
+      | (DiffRow & { head_sha: string; view: ReviewView; effective_base: string })
+      | undefined;
+    return row ? this.fromRow(prId, row.head_sha, row.view, row.effective_base, row) : null;
+  }
+
   private fromRow(
     prId: string,
     head: string,

@@ -9,6 +9,8 @@ import {
   notificationKindSchema,
   OWNER_MEMORY_TEXT_MAX,
   providerSchema,
+  type ReviewSettings,
+  reviewSettingsSchema,
   STEWARD_ITEM_KINDS,
   STEWARD_ITEM_STATES,
   STEWARD_LEVELS,
@@ -44,6 +46,8 @@ import { registerNewTopicRoutes } from "./newtopic.js";
 import type { T3Provider } from "./providers/t3/provider.js";
 import { livePendingApprovals, registerRequestRoutes } from "./requests.js";
 import { findGlab } from "./review/glab.js";
+import { ReviewPlans } from "./review/plan.js";
+import { ReviewCallQueue } from "./review/queue.js";
 import { registerReviewRoutes } from "./review/routes.js";
 import { ReviewService } from "./review/service.js";
 import { registerSendRoutes, threadPermissionMode } from "./sending.js";
@@ -165,6 +169,8 @@ const bodies = {
     theme: z.enum(["dark", "light", "system"]).optional(),
     /** All of Steward's settings at once (the page sends the whole object). */
     steward: stewardSettingsSchema.optional(),
+    /** All of the Review section at once. */
+    review: reviewSettingsSchema.optional(),
   }),
 };
 
@@ -836,6 +842,7 @@ export function createApp(ctx: AppContext): Hono {
     summaries: ax.getSetting("summaries"),
     approvalTimeoutSec: ax.getSetting("approvalTimeoutSec"),
     steward: ax.getStewardSettings(),
+    review: ax.getSetting("review"),
   });
 
   // Steward's recent wakes with their blind spots and what stage 1 gathered (newest first), and
@@ -1193,16 +1200,28 @@ export function createApp(ctx: AppContext): Hono {
     fetchImpl: ctx.fetchImpl,
   });
 
-  registerReviewRoutes(
-    app,
-    new ReviewService({
-      db: ax.db,
-      now: () => ax.now(),
-      ghCli: ctx.ghCli ?? findGh(),
-      glabCli: ctx.glabCli ?? findGlab(),
-      platformFor: ctx.reviewPlatformFor,
-    }),
-  );
+  const reviewService = new ReviewService({
+    db: ax.db,
+    now: () => ax.now(),
+    ghCli: ctx.ghCli ?? findGh(),
+    glabCli: ctx.glabCli ?? findGlab(),
+    platformFor: ctx.reviewPlatformFor,
+  });
+  /** One review Claude Code call at a time, apart from Steward's queue (ADR 0009); R7 shares it. */
+  const reviewQueue = new ReviewCallQueue();
+  const reviewSettings = () => ax.getSetting("review") as ReviewSettings;
+  const reviewPlans = new ReviewPlans({
+    db: ax.db,
+    now: () => ax.now(),
+    service: reviewService,
+    queue: reviewQueue,
+    settings: reviewSettings,
+    claudeCli: () => {
+      const cli = ax.getSetting("claudeCli");
+      return typeof cli === "string" && cli ? cli : (ctx.claudeCli ?? "claude");
+    },
+  });
+  registerReviewRoutes(app, reviewService, reviewPlans, reviewSettings);
 
   app.all("/api/*", (c) => c.json(err("not-found", "no such endpoint"), 404));
 

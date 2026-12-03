@@ -52,8 +52,8 @@ export function loadViewSettings(): ViewSettings {
     wrap: bool(r.wrap, VIEW_DEFAULTS.wrap),
     ignoreWhitespace: bool(r.ignoreWhitespace, VIEW_DEFAULTS.ignoreWhitespace),
     outlineNewFiles: bool(r.outlineNewFiles, VIEW_DEFAULTS.outlineNewFiles),
-    // "plan" needs a reading plan, which R6 adds; until then it falls back to By type.
-    groupBy: pick(r.groupBy, ["type", "folder"], VIEW_DEFAULTS.groupBy),
+    // "plan" is kept; the page shows By type until a reading plan exists.
+    groupBy: pick(r.groupBy, ["type", "folder", "plan"], VIEW_DEFAULTS.groupBy),
     typeOrder: pick(r.typeOrder, ["path", "top", "bottom"], VIEW_DEFAULTS.typeOrder),
     hideViewed: bool(r.hideViewed, VIEW_DEFAULTS.hideViewed),
   };
