@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DiffPane, type DiffPaneProps } from "../DiffPane";
 import { MULTI_HUNK } from "../diff/fixtures";
-import { parseReviewTarget, type ReviewTarget } from "../lib/review-id";
+import { parseReviewTarget, type RemoteReviewTarget } from "../lib/review-id";
 import { VIEW_DEFAULTS } from "../lib/viewSettings";
 import type { ReviewFile } from "../types";
 import { clearContentCache } from "./content";
@@ -18,7 +18,7 @@ vi.mock("./fold/load", async (orig) => ({
 }));
 
 const HEAD = "a".repeat(40);
-const gh = parseReviewTarget("github:acme/web#42") as ReviewTarget;
+const gh = parseReviewTarget("github:acme/web#42") as RemoteReviewTarget;
 
 /** The 60-line head file that agrees with MULTI_HUNK's new side (see DiffPane.test.tsx). */
 function headText(): string {

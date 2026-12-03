@@ -1,4 +1,4 @@
-import { type ReviewTarget, reviewFilesUrl } from "./review-id";
+import { type RemoteReviewTarget, reviewFilesUrl } from "./review-id";
 
 async function digest(algo: "SHA-1" | "SHA-256", text: string): Promise<string | null> {
   try {
@@ -16,7 +16,7 @@ async function digest(algo: "SHA-1" | "SHA-256", text: string): Promise<string |
  * `#diff-<sha256 of its path>`, GitLab as `#<sha1 of its path>`. Where hashing is unavailable the
  * plain files page is returned.
  */
-export async function fileDeepLink(t: ReviewTarget, path: string): Promise<string> {
+export async function fileDeepLink(t: RemoteReviewTarget, path: string): Promise<string> {
   const base = reviewFilesUrl(t);
   const hash =
     t.platform === "github" ? await digest("SHA-256", path) : await digest("SHA-1", path);

@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DiffPane } from "../DiffPane";
 import { MULTI_HUNK } from "../diff/fixtures";
-import { parseReviewTarget, type ReviewTarget } from "../lib/review-id";
+import { parseReviewTarget, type RemoteReviewTarget } from "../lib/review-id";
 import { VIEW_DEFAULTS } from "../lib/viewSettings";
 import { clearContentCache } from "../pane/content";
 import type { AskOptions } from "../plan/types";
@@ -14,7 +14,7 @@ import type { AskContext } from "./useAskLayer";
 import type { QuestionsState } from "./useQuestions";
 
 const HEAD = "a".repeat(40);
-const gh = parseReviewTarget("github:acme/web#42") as ReviewTarget;
+const gh = parseReviewTarget("github:acme/web#42") as RemoteReviewTarget;
 
 const OPTIONS: AskOptions = {
   tools: ["claude-code", "t3"],

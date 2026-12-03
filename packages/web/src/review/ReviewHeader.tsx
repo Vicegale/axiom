@@ -1,6 +1,6 @@
 import type { DiffMode } from "./diff";
 import { sizeLabel } from "./lib/deepLink";
-import { type ReviewTarget, reviewFilesUrl, reviewWebUrl } from "./lib/review-id";
+import { type RemoteReviewTarget, reviewFilesUrl, reviewWebUrl } from "./lib/review-id";
 import type { ViewSettings } from "./lib/viewSettings";
 import { ViewMenu } from "./pane/ViewMenu";
 import type { ReviewData } from "./types";
@@ -36,7 +36,7 @@ export function ReviewHeader({
   onShortcuts,
 }: {
   data: ReviewData;
-  target: ReviewTarget;
+  target: RemoteReviewTarget;
   filesOpen: boolean;
   onToggleFiles: () => void;
   settings: ViewSettings;

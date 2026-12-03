@@ -17,7 +17,7 @@ import {
   type ViewRow,
 } from "./diff";
 import { fileDeepLink } from "./lib/deepLink";
-import { type ReviewTarget, reviewFilesUrl } from "./lib/review-id";
+import { type RemoteReviewTarget, reviewFilesUrl } from "./lib/review-id";
 import type { ViewSettings } from "./lib/viewSettings";
 import { useFileText } from "./pane/content";
 import { DiffBody } from "./pane/DiffBody";
@@ -41,7 +41,7 @@ const lineCount = (n: number) =>
 
 export interface DiffPaneProps {
   file: ReviewFile;
-  target: ReviewTarget;
+  target: RemoteReviewTarget;
   /** The diff the page loaded: which commits the two sides of a patch are read from. */
   diff: Pick<ReviewDiff, "headSha" | "baseSha" | "effectiveBase">;
   settings: ViewSettings;

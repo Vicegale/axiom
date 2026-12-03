@@ -1,8 +1,8 @@
-import type { ReviewTarget } from "../lib/review-id";
+import type { RemoteReviewTarget } from "../lib/review-id";
 
 /** A file at the PR's head commit on the platform, with a line anchor (Baton 9.1 citation chips). */
 export function blobUrl(
-  t: Pick<ReviewTarget, "platform" | "host" | "project">,
+  t: Pick<RemoteReviewTarget, "platform" | "host" | "project">,
   sha: string,
   path: string,
   start: number,

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { parseReviewTarget, reviewFilesUrl, reviewWebUrl } from "./review-id.js";
+import {
+  parseReviewTarget,
+  type RemoteReviewTarget,
+  reviewFilesUrl,
+  reviewWebUrl,
+  validBranchName,
+} from "./review-id.js";
 
 const gh = (id: string, host: string, project: string, number: number) => ({
   id,
@@ -102,11 +108,90 @@ describe("parseReviewTarget", () => {
 
 describe("platform URLs", () => {
   it("builds the PR page and its files page", () => {
-    const g = parseReviewTarget("github:cli/cli#12");
-    const l = parseReviewTarget("gitlab:git.io/a/b!3");
+    const g = parseReviewTarget("github:cli/cli#12") as RemoteReviewTarget;
+    const l = parseReviewTarget("gitlab:git.io/a/b!3") as RemoteReviewTarget;
     expect(g && reviewWebUrl(g)).toBe("https://github.com/cli/cli/pull/12");
     expect(g && reviewFilesUrl(g)).toBe("https://github.com/cli/cli/pull/12/files");
     expect(l && reviewWebUrl(l)).toBe("https://git.io/a/b/-/merge_requests/3");
     expect(l && reviewFilesUrl(l)).toBe("https://git.io/a/b/-/merge_requests/3/diffs");
+  });
+});
+
+describe("local ids", () => {
+  const local = (id: string, repo: string, branch: string | null, base: string | null) => ({
+    id,
+    platform: "local",
+    repo,
+    branch,
+    base,
+  });
+
+  it("reads the full id by splitting on the last colon, then on three dots", () => {
+    expect(parseReviewTarget("local:/home/me/app:feat/x...main")).toEqual(
+      local("local:/home/me/app:feat/x...main", "/home/me/app", "feat/x", "main"),
+    );
+    expect(parseReviewTarget("local:/srv/my repo:fix-1...release/1.2")).toEqual(
+      local("local:/srv/my repo:fix-1...release/1.2", "/srv/my repo", "fix-1", "release/1.2"),
+    );
+  });
+
+  it("reads the two short forms", () => {
+    expect(parseReviewTarget("local:/home/me/app:feat/x")).toEqual(
+      local("local:/home/me/app:feat/x", "/home/me/app", "feat/x", null),
+    );
+    expect(parseReviewTarget("  local:/home/me/app/src  ")).toEqual(
+      local("local:/home/me/app/src", "/home/me/app/src", null, null),
+    );
+  });
+
+  it("rejects ids that are not a path, a branch or a base", () => {
+    for (const bad of [
+      "local:",
+      "local:relative/path",
+      "local:~/app",
+      "local:/a:b:c...d",
+      "local:/a:",
+      "local:/a:...main",
+      "local:/a:feat...",
+      "local:/a:feat..x...main",
+      "local:/a:-rf...main",
+      "local:/a:feat...-main",
+      "local:/a:feat x...main",
+      "local:/a:fe~at...main",
+      "local:/a:feat.lock...main",
+      "local:/a:feat/...main",
+      "local:/a:.hidden...main",
+      "local:/a:feat....main",
+    ]) {
+      expect(parseReviewTarget(bad), bad).toBeNull();
+    }
+  });
+
+  it("accepts the branch names git does", () => {
+    for (const ok of ["main", "feat/x", "release-1.2", "a_b", "über", "v1.0.0", "x@y"]) {
+      expect(validBranchName(ok), ok).toBe(true);
+    }
+    for (const bad of [
+      "",
+      "-x",
+      "a..b",
+      "a b",
+      "a:b",
+      "a^",
+      "a?",
+      "a*",
+      "a[",
+      "a\\b",
+      "@{u}",
+      "@",
+      "a//b",
+    ]) {
+      expect(validBranchName(bad), bad).toBe(false);
+    }
+  });
+
+  it("is not a PR link, and PR links are unchanged", () => {
+    expect(parseReviewTarget("https://github.com/cli/cli/pull/12")?.platform).toBe("github");
+    expect(parseReviewTarget("local:/a")?.platform).toBe("local");
   });
 });

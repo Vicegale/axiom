@@ -28,7 +28,7 @@ export function ReviewStartPage() {
           onSubmit={(e) => {
             e.preventDefault();
             const target = parseReviewTarget(text);
-            if (!target) {
+            if (!target || target.platform === "local") {
               setBad(true);
               return;
             }
