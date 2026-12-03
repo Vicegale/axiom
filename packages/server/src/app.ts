@@ -43,11 +43,15 @@ import type { ChangeBus } from "./events.js";
 import { registerNewTopicRoutes } from "./newtopic.js";
 import type { T3Provider } from "./providers/t3/provider.js";
 import { livePendingApprovals, registerRequestRoutes } from "./requests.js";
+import { findGlab } from "./review/glab.js";
+import { registerReviewRoutes } from "./review/routes.js";
+import { ReviewService } from "./review/service.js";
 import { registerSendRoutes, threadPermissionMode } from "./sending.js";
 import { serveWeb } from "./static.js";
 import { type ChatTurnOptions, ChatTurns, type RequestWake, runChatTurn } from "./steward/chat.js";
 import { adoptFix, discardFix, fixDiff } from "./steward/fixes.js";
 import { adoptRebase, isRebaseCopy, rebaseDiff, undoRebase } from "./steward/freshen.js";
+import { findGh } from "./steward/gh.js";
 import { buildMemoryView, resolveAttachedKey } from "./steward/memory.js";
 import { buildStewardView, deskStewardStrips, stewardCount } from "./steward/view.js";
 
@@ -82,6 +86,10 @@ export interface AppContext {
   chatTurns?: ChatTurns;
   /** What the chat may look up (SF2); set once the scheduler exists. */
   stewardResearch?: ChatTurnOptions["research"];
+  /** The review page (10): the `gh` and `glab` binaries (default: found on PATH), and a test seam. */
+  ghCli?: string;
+  glabCli?: string;
+  reviewPlatformFor?: ConstructorParameters<typeof ReviewService>[0]["platformFor"];
 }
 
 const STATUS_CODES = { "not-found": 404, permission: 403, validation: 400, conflict: 409 } as const;
@@ -1184,6 +1192,17 @@ export function createApp(ctx: AppContext): Hono {
     t3Cli: ctx.t3Cli,
     fetchImpl: ctx.fetchImpl,
   });
+
+  registerReviewRoutes(
+    app,
+    new ReviewService({
+      db: ax.db,
+      now: () => ax.now(),
+      ghCli: ctx.ghCli ?? findGh(),
+      glabCli: ctx.glabCli ?? findGlab(),
+      platformFor: ctx.reviewPlatformFor,
+    }),
+  );
 
   app.all("/api/*", (c) => c.json(err("not-found", "no such endpoint"), 404));
 

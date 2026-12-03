@@ -31,6 +31,8 @@ export type { OpenOptions } from "./database.js";
 export { defaultDatabasePath, migrate, openDatabase } from "./database.js";
 export type { AxiomErrorCode } from "./errors.js";
 export { AxiomError } from "./errors.js";
+export type { FileFamily, FileKind } from "./file-kinds.js";
+export { classifyFile, FILE_FAMILIES, familyLabel, familyOrder } from "./file-kinds.js";
 export type { PermissionDestination, PermissionMode, PermissionUpdate } from "./permissions.js";
 export {
   cleanSuggestions,
@@ -39,6 +41,8 @@ export {
   permissionUpdateSchema,
   updatesToApply,
 } from "./permissions.js";
+export type { ReviewPlatformName, ReviewTarget } from "./review-id.js";
+export { parseReviewTarget, reviewFilesUrl, reviewWebUrl } from "./review-id.js";
 export * as rules from "./rules.js";
 export * from "./rules.js";
 export * from "./schemas.js";
