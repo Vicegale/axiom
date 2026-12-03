@@ -8,6 +8,7 @@ import type {
   TopicStatus,
   WorkItemStatus,
 } from "./lib/domain";
+import type { ReviewData, ReviewViewName, ViewedMark } from "./review/types";
 
 // ---- shapes returned by the server (packages/server/src/app.ts) ----------------------------
 
@@ -705,6 +706,12 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 const enc = encodeURIComponent;
 
 export const api = {
+  review: (id: string, view: ReviewViewName) =>
+    request<ReviewData>("GET", `/api/review/${enc(id)}?view=${view}`),
+  reviewHead: (id: string) => request<{ headSha: string }>("GET", `/api/review/${enc(id)}/head`),
+  reviewViewed: (id: string) => request<ViewedMark[]>("GET", `/api/review/${enc(id)}/viewed`),
+  setReviewViewed: (id: string, viewed: boolean, files: { path: string; contentKey: string }[]) =>
+    request<ViewedMark[]>("PUT", `/api/review/${enc(id)}/viewed`, { viewed, files }),
   topics: () => request<TopicListItem[]>("GET", "/api/topics?all=1"),
   topic: (slug: string) => request<TopicDetailData>("GET", `/api/topics/${enc(slug)}`),
   tasks: (slug: string) => request<TaskItem[]>("GET", `/api/topics/${enc(slug)}/tasks`),

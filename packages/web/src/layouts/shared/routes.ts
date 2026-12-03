@@ -13,6 +13,7 @@ export type Route =
   | { kind: "desk" }
   | { kind: "steward" }
   | { kind: "steward-memory" }
+  | { kind: "review"; id: string | undefined }
   | { kind: "unknown" };
 
 export const hrefs = {
@@ -31,7 +32,19 @@ export const hrefs = {
   desk: "/desk",
   steward: "/steward",
   stewardMemory: "/steward/memory",
+  review: "/review",
+  /** One PR or MR, by its review id (`github:owner/repo#12`). */
+  reviewOf: (id: string) => `/review/${encodeURIComponent(id)}`,
 };
+
+/** The review id in a `/review/:id` route (the router hands the path segment over still encoded). */
+export function reviewIdFromParam(param: string): string {
+  try {
+    return decodeURIComponent(param);
+  } catch {
+    return param;
+  }
+}
 
 /** The current location as one of the app's routes. */
 export function useAppRoute(): Route {
@@ -47,6 +60,8 @@ export function useAppRoute(): Route {
   const [isDesk] = useRoute("/desk");
   const [isSteward] = useRoute("/steward");
   const [isStewardMemory] = useRoute("/steward/memory");
+  const [isReviewStart] = useRoute("/review");
+  const [isReview, reviewParams] = useRoute("/review/:id");
   if (isAll) return { kind: "all" };
   if (isView && viewParams && isViewId(viewParams.view)) {
     return { kind: "view", view: viewParams.view };
@@ -67,5 +82,7 @@ export function useAppRoute(): Route {
   if (isDesk) return { kind: "desk" };
   if (isSteward) return { kind: "steward" };
   if (isStewardMemory) return { kind: "steward-memory" };
+  if (isReviewStart) return { kind: "review", id: undefined };
+  if (isReview && reviewParams) return { kind: "review", id: reviewIdFromParam(reviewParams.id) };
   return { kind: "unknown" };
 }

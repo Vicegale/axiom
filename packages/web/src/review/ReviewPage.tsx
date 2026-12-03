@@ -1,0 +1,249 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useSearch } from "wouter";
+import { SkipLink, Splitter } from "../components";
+import { hrefs } from "../layouts/shared/routes";
+import { isTyping, useShell } from "../layouts/shared/useShell";
+import { setDocTitle } from "../lib/docTitle";
+import { usePaneSize } from "../lib/panes";
+import { readStored, writeStored } from "../lib/storage";
+import { DiffPane } from "./DiffPane";
+import { parseReviewTarget, type ReviewTarget } from "./lib/review-id";
+import { useViewSettings } from "./lib/viewSettings";
+import { FileList } from "./list/FileList";
+import { isViewed, listOrder } from "./list/model";
+import { ReviewBar } from "./ReviewBar";
+import { ReviewHeader } from "./ReviewHeader";
+import { useNewCommits, useReviewData, useViewed } from "./useReviewData";
+import "../styles/review.css";
+
+const COLLAPSED_KEY = "axiom.pane.review-files.collapsed";
+/** Below this width the file list is an overlay on the diff (spec 09, item 3). */
+const NARROW = "(max-width: 899px)";
+const narrow = () => typeof matchMedia === "function" && matchMedia(NARROW).matches;
+
+/** `/review/:id`: one PR or MR. */
+export function ReviewPage({ id }: { id: string }) {
+  const target = useMemo(() => parseReviewTarget(id), [id]);
+  const [, navigate] = useLocation();
+
+  // A link that names the same PR in another form (a URL) is sent to the canonical id.
+  useEffect(() => {
+    if (target && target.id !== id) navigate(hrefs.reviewOf(target.id), { replace: true });
+  }, [target, id, navigate]);
+
+  if (!target || target.id !== id) return <NotAReview />;
+  return <Review key={target.id} target={target} />;
+}
+
+function NotAReview() {
+  useShell();
+  return (
+    <div className="rv-app rv-start">
+      <SkipLink />
+      <ReviewBar />
+      <main className="rv-start-main" id="main" tabIndex={-1} aria-label="Review">
+        <p className="rv-paste-error" role="alert">
+          Not a PR or MR link.
+        </p>
+        <p>
+          <Link href={hrefs.review}>Back to Review</Link>
+        </p>
+      </main>
+    </div>
+  );
+}
+
+function Review({ target }: { target: ReviewTarget }) {
+  useShell();
+  const [settings, setSettings] = useViewSettings();
+  const load = useReviewData(target.id, settings.diffView);
+  const { data } = load;
+  const [problem, setProblem] = useState<string | null>(null);
+  const [reloads, setReloads] = useState(0);
+  const viewed = useViewed(target.id, reloads, setProblem);
+  const moved = useNewCommits(target.id, data?.pr.headSha);
+  const [, navigate] = useLocation();
+  const search = useSearch();
+  const wanted = new URLSearchParams(search.split("#")[0]).get("file");
+
+  const pane = usePaneSize("review-files", {
+    default: 288,
+    min: 200,
+    max: () => Math.max(200, Math.min(560, Math.round(window.innerWidth * 0.5))),
+  });
+  const [closed, setClosedState] = useState(() => {
+    const stored = readStored(COLLAPSED_KEY);
+    return stored === null ? narrow() : stored === "1";
+  });
+  const setClosed = useCallback((v: boolean, remember = true) => {
+    setClosedState(v);
+    if (remember) writeStored(COLLAPSED_KEY, v ? "1" : "0");
+  }, []);
+
+  // The title: "Review · <title> · Axiom" (useShell adds the rest).
+  const title = data?.pr.title;
+  useEffect(() => {
+    setDocTitle(title ?? null);
+    return () => setDocTitle(null);
+  }, [title]);
+
+  // `[` folds the file list (not while typing).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "[" || isTyping(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+      e.preventDefault();
+      setClosedState((c) => {
+        writeStored(COLLAPSED_KEY, c ? "0" : "1");
+        return !c;
+      });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const files = data?.diff.files;
+  // Selection: ?file= if it names a file; otherwise the first unviewed file in the list's order,
+  // else the first. The default is chosen once the ticks are known and then stays put.
+  const [auto, setAuto] = useState<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: chosen once per loaded diff.
+  useEffect(() => {
+    if (!files || !viewed.ready) return;
+    if (auto !== null && files.some((f) => f.path === auto)) return;
+    const order = listOrder(
+      files,
+      settings.groupBy === "folder" ? "folder" : "type",
+      settings.typeOrder,
+    );
+    const first = order.find((f) => !isViewed(f, viewed.marks)) ?? order[0];
+    setAuto(first?.path ?? null);
+  }, [files, viewed.ready]);
+  const selectedPath =
+    files?.find((f) => f.path === wanted)?.path ??
+    (auto && files?.some((f) => f.path === auto) ? auto : null);
+  const selected = files?.find((f) => f.path === selectedPath) ?? null;
+
+  const reviewHref = hrefs.reviewOf(target.id);
+  const hrefFor = useCallback(
+    (path: string) => `${reviewHref}?file=${encodeURIComponent(path)}`,
+    [reviewHref],
+  );
+  const diffRef = useRef<HTMLElement>(null);
+  const select = useCallback(
+    (path: string) => {
+      navigate(hrefFor(path), { replace: true });
+      diffRef.current?.scrollTo?.({ top: 0 });
+      diffRef.current?.scrollIntoView?.({ block: "nearest" });
+      if (narrow()) setClosed(true, false);
+    },
+    [navigate, hrefFor, setClosed],
+  );
+
+  const reload = () => {
+    setProblem(null);
+    setReloads((n) => n + 1);
+    load.reload();
+  };
+
+  const where = target.platform === "github" ? "GitHub" : "GitLab";
+  const what = target.platform === "github" ? "PR" : "MR";
+
+  return (
+    <div className="rv-app" data-files={closed ? "closed" : "open"}>
+      <SkipLink />
+      <ReviewBar />
+      <div className="rv-notices">
+        {moved ? (
+          <div className="rv-notice" role="status">
+            <span>New commits were pushed since you opened this.</span>
+            <button type="button" className="btn sm" onClick={reload}>
+              Reload
+            </button>
+          </div>
+        ) : null}
+        {data?.diff.note ? (
+          <p className="rv-notice" role="status">
+            {/^Showing the real diff/.test(data.diff.note)
+              ? data.diff.note
+              : `Showing the real diff: ${data.diff.note}`}
+          </p>
+        ) : null}
+        {data?.diff.truncated ? (
+          <p className="rv-notice" role="status">
+            {where} listed {data.diff.files.length} of this {what}'s files; the rest are on {where}.
+          </p>
+        ) : null}
+        {load.reloadError ? (
+          <div className="rv-notice rv-error" role="alert">
+            <span>{load.reloadError}</span>
+            <button type="button" className="btn sm" onClick={reload}>
+              Try again
+            </button>
+          </div>
+        ) : null}
+        {problem ? (
+          <div className="rv-notice rv-error" role="alert">
+            <span>{problem}</span>
+            <button type="button" className="btn sm ghost" onClick={() => setProblem(null)}>
+              Dismiss
+            </button>
+          </div>
+        ) : null}
+      </div>
+      {data ? (
+        <ReviewHeader
+          data={data}
+          target={target}
+          filesOpen={!closed}
+          onToggleFiles={() => setClosed(!closed)}
+        />
+      ) : null}
+      {!data ? (
+        <main className="rv-state" id="main" tabIndex={-1} aria-label="Review">
+          {load.error ? (
+            <div className="rv-notice rv-error" role="alert">
+              <span>{load.error}</span>
+              <button type="button" className="btn sm" onClick={load.reload}>
+                Try again
+              </button>
+            </div>
+          ) : (
+            <p className="empty" role="status">
+              Loading the {what}'s files…
+            </p>
+          )}
+        </main>
+      ) : data.diff.files.length === 0 ? (
+        <main className="rv-state" id="main" tabIndex={-1} aria-label="Review">
+          <p className="empty">
+            No changed files. <Link href={hrefs.review}>Back to Review</Link>
+          </p>
+        </main>
+      ) : (
+        <div className="rv-layout" data-closed={closed ? "" : undefined}>
+          <aside className="rv-files" id="rv-files-list" aria-label="Files">
+            <FileList
+              files={data.diff.files}
+              viewed={viewed.marks}
+              selected={selectedPath}
+              settings={settings}
+              onSettings={setSettings}
+              onSelect={select}
+              onToggle={viewed.toggle}
+              hrefFor={hrefFor}
+            />
+            {closed ? null : (
+              <Splitter pane={pane} axis="col" edge="end" label="Resize file list" />
+            )}
+          </aside>
+          <main className="rv-main" id="main" tabIndex={-1} ref={diffRef} aria-label="Diff">
+            {selected ? (
+              <DiffPane file={selected} target={target} />
+            ) : (
+              <p className="empty">Choose a file.</p>
+            )}
+          </main>
+        </div>
+      )}
+    </div>
+  );
+}
