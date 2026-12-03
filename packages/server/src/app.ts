@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import {
   type Actor,
   AXIOM_VERSION,
@@ -44,9 +45,12 @@ import {
 import type { ChangeBus } from "./events.js";
 import { registerNewTopicRoutes } from "./newtopic.js";
 import type { T3Provider } from "./providers/t3/provider.js";
+import { defaultT3Cli } from "./providers/t3/replies.js";
 import { livePendingApprovals, registerRequestRoutes } from "./requests.js";
+import { RepoCheckouts } from "./review/checkouts.js";
 import { findGlab } from "./review/glab.js";
 import { ReviewPlans } from "./review/plan.js";
+import { ReviewQuestions } from "./review/questions.js";
 import { ReviewCallQueue } from "./review/queue.js";
 import { registerReviewRoutes } from "./review/routes.js";
 import { ReviewService } from "./review/service.js";
@@ -94,6 +98,8 @@ export interface AppContext {
   ghCli?: string;
   glabCli?: string;
   reviewPlatformFor?: ConstructorParameters<typeof ReviewService>[0]["platformFor"];
+  /** Test seam: where question checkouts clone from (default `https://<host>/<project>.git`). */
+  reviewRemoteUrl?: ConstructorParameters<typeof RepoCheckouts>[0]["remoteUrl"];
 }
 
 const STATUS_CODES = { "not-found": 404, permission: 403, validation: 400, conflict: 409 } as const;
@@ -1221,7 +1227,32 @@ export function createApp(ctx: AppContext): Hono {
       return typeof cli === "string" && cli ? cli : (ctx.claudeCli ?? "claude");
     },
   });
-  registerReviewRoutes(app, reviewService, reviewPlans, reviewSettings);
+  const claudeCliNow = () => {
+    const cli = ax.getSetting("claudeCli");
+    return typeof cli === "string" && cli ? cli : (ctx.claudeCli ?? "claude");
+  };
+  const reviewCheckouts = new RepoCheckouts({
+    root: join(dirname(ctx.dbPath), "review", "repos"),
+    ghCli: ctx.ghCli ?? findGh(),
+    remoteUrl: ctx.reviewRemoteUrl,
+  });
+  const reviewQuestions = new ReviewQuestions({
+    db: ax.db,
+    now: () => ax.now(),
+    service: reviewService,
+    queue: reviewQueue,
+    checkouts: reviewCheckouts,
+    settings: reviewSettings,
+    claudeCli: claudeCliNow,
+    t3Cli: () => {
+      const cli = ax.getSetting("t3Cli");
+      return typeof cli === "string" && cli ? cli : (ctx.t3Cli ?? defaultT3Cli());
+    },
+    t3Projects: () => ctx.t3.listProjects(),
+    t3Instance: (projectId, requested) => ctx.t3.providerInstanceFor(projectId, requested),
+    t3Link: (threadId) => ctx.t3.threadUrl(threadId, null),
+  });
+  registerReviewRoutes(app, reviewService, reviewPlans, reviewSettings, reviewQuestions);
 
   app.all("/api/*", (c) => c.json(err("not-found", "no such endpoint"), 404));
 

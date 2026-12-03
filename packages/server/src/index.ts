@@ -53,6 +53,8 @@ export interface StartServerOptions {
   stewardConnectors?: StewardOptions["connectors"];
   /** Replaces `fetch` for calls to T3's MCP endpoint (tests). */
   fetchImpl?: typeof fetch;
+  /** Where review question checkouts clone from (tests; default `https://<host>/<project>.git`). */
+  reviewRemoteUrl?: AppContext["reviewRemoteUrl"];
 }
 
 export interface RunningServer {
@@ -86,6 +88,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
     fetchImpl: options.fetchImpl,
     ghCli: options.ghCli ?? findGh(),
     glabCli: options.glabCli,
+    reviewRemoteUrl: options.reviewRemoteUrl,
   };
   const app = createApp(ctx);
 

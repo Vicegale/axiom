@@ -34,8 +34,17 @@ export interface PlanState {
   enabled: boolean;
 }
 
+export interface AskOptions {
+  tools: ("claude-code" | "t3")[];
+  claudeCode: { models: string[]; efforts: string[] };
+  t3: { instances: string[]; models: string[]; efforts: string[] };
+  default: { tool: "claude-code" | "t3"; model: string; effort: string };
+}
+
 export interface ReviewSettingsView {
   ai: boolean;
   plan: { model: string; effort: string };
   timeoutMs: number;
+  /** What the ask box offers (spec 10, Picking who answers). */
+  ask?: AskOptions;
 }

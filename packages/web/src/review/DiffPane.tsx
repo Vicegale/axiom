@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type AskContext, useAskLayer } from "./ask/useAskLayer";
 import {
   buildFileView,
   buildOutline,
@@ -48,6 +49,8 @@ export interface DiffPaneProps {
   viewed?: { checked: boolean; onChange: (checked: boolean) => void };
   /** R8: Fold methods / Unfold all. */
   folding?: ReactNode;
+  /** R7: questions about lines; absent when AI is off. */
+  ask?: AskContext;
 }
 
 /**
@@ -69,7 +72,9 @@ export function DiffPane({
   changedSince,
   viewed,
   folding,
+  ask,
 }: DiffPaneProps) {
+  const askLayer = useAskLayer(ask, file);
   const [link, setLink] = useState(() => reviewFilesUrl(target));
   useEffect(() => {
     let live = true;
@@ -165,6 +170,7 @@ export function DiffPane({
         base={base.tokens}
         pendingGaps={pendingGaps}
         onOpenGap={openGap}
+        ask={askLayer}
       />
     );
   }

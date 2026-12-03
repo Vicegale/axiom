@@ -212,11 +212,13 @@ const settled = async (id = ID12) => {
 
 describe("review settings", () => {
   it("defaults to AI on, Sonnet, medium, 5 minutes, and is changed from Settings", async () => {
-    expect((await api("/api/review/settings")).body).toEqual({
+    const first = (await api("/api/review/settings")).body;
+    expect(first).toMatchObject({
       ai: true,
       plan: { model: "sonnet", effort: "medium" },
       timeoutMs: 300_000,
     });
+    expect(first.ask.default).toEqual({ tool: "claude-code", model: "sonnet", effort: "medium" });
     const put = await api("/api/settings", {
       method: "PUT",
       body: { review: { ai: false, plan: { model: "opus", effort: "high" }, timeoutMin: 2 } },
@@ -226,7 +228,7 @@ describe("review settings", () => {
       plan: { model: "opus", effort: "high" },
       timeoutMin: 2,
     });
-    expect((await api("/api/review/settings")).body).toEqual({
+    expect((await api("/api/review/settings")).body).toMatchObject({
       ai: false,
       plan: { model: "opus", effort: "high" },
       timeoutMs: 120_000,
