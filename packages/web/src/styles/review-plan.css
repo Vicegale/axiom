@@ -15,10 +15,10 @@
 
 .rv-topics { display: flex; align-items: center; gap: 0.25rem; }
 .rv-topics select {
-  flex: 1; min-width: 0; height: 1.625rem; padding: 0 0.375rem; border: 1px solid var(--control); border-radius: 0.1875rem;
+  flex: 1 1 0; width: 0; min-width: 0; text-overflow: ellipsis; height: 1.625rem; padding: 0 0.375rem; border: 1px solid var(--control); border-radius: 0.1875rem;
   background: var(--bg); color: var(--text); font-size: 0.75rem;
 }
-.rv-topics .btn { padding: 0 0.5rem; }
+.rv-topics .btn { flex: none; padding: 0 0.5rem; }
 
 .rv-group[data-extra] > .rv-gh .rv-gh-label, .rv-group[data-extra] > .rv-gh .count { font-style: italic; color: var(--meta); }
 .rv-sub { margin-top: 0.125rem; }
