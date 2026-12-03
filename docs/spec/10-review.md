@@ -9,6 +9,8 @@ The owner, 2026-12-03: add a code review tool to Axiom like Baton's. Only Baton'
 
 You open a PR or MR by pasting its URL. The changed files sit on the left, grouped by kind in reading order; the diff of the selected file is on the right. You tick files as viewed. Comments, approvals and change requests stay on GitHub or GitLab, one click away: Axiom posts nothing to either platform. Two AI features run only when asked: a reading plan that groups the files into topics, and a question about selected lines.
 
+**Local reviews** (owner, 2026-12-03): "Besides github/gitlab urls, add a feature where I can simply point axiom at a local repo and a branch and I simply see the diff vs another branch (following worktrees automatically). It should optionally display unstaged files. Then we can link this feature to places on the Desk or table views in order to quickly jump to the changes."
+
 ## Decisions
 
 1. **Scope** (owner, 2026-12-03): the review flow only (B1–B15 minus the parts named in Intent). Every slice in the build plan is in the first build: reader, effective diff, reading plan, line questions and folding.
@@ -16,12 +18,17 @@ You open a PR or MR by pasting its URL. The changed files sit on the left, group
 3. **Way in** (owner, 2026-12-03): a page where the owner pastes a URL. A **Review** entry in the app's navigation opens `/review`, which holds one field: "Paste a GitHub PR or GitLab MR link". A good link routes to `/review/<id>`; anything else shows "Not a PR or MR link." The `/review/<id>` URL is shareable and bookmarkable like any Axiom route. No list of PRs, no recent reviews.
 4. **Platforms** (owner, 2026-12-03): GitHub through `gh`, GitLab through `glab`, each with the user's own login on this machine. The GitLab connector is built from the documentation; no live GitLab test is required. See ADR [0007](../adr/0007-review-platform-connectors.md).
 5. **Highlighting** (owner, 2026-12-03): Shiki, loaded lazily on the review page only (the document viewer keeps its own highlighter). May change later. See ADR [0008](../adr/0008-review-diff-rendering.md).
-6. **No tracker interaction** (owner, 2026-12-03): reviews are not attached to topics, write no history entries and raise no notifications; the review page does not read topics' PR links.
+6. **No tracker interaction** (owner, 2026-12-03): reviews are not attached to topics, write no history entries and raise no notifications; the review page does not read topics' PR links. *Amended 2026-12-03 by Decision 16:* the tracker's repository, worktree and branch links open local reviews; reviews still write nothing to topics.
 7. **GitHub Enterprise** (owner, 2026-12-03): GitHub links on any host are accepted, since `gh` takes `--hostname`; a host `gh` has no login for fails when loading, with `gh`'s message.
 8. **No stepped loading** (owner, 2026-12-03): like Baton, no long-diff loading in steps (B16.1) and no "20 more lines" step (B16.2), for now, **as long as hunks are properly outlined** (see Diff pane, Hunks).
 9. **Settings** (owner, 2026-12-03): a Review section on the Settings page for AI on/off, the reading plan's model and effort, and the timeout.
 10. **Question runtime on the ask box** (owner, 2026-12-03): the tool that answers a question (T3 or Claude Code), its model and its effort are picked on the ask box itself, not in Settings.
 11. **Navigation** (owner, 2026-12-03): a **Review** entry next to Desk and Steward in every layout.
+12. **Local reviews** (owner, 2026-12-03): besides PR and MR links, the review page reads a branch of a local git repo on this machine against another branch, following the branch to whichever worktree has it checked out. See Local reviews below and ADR [0010](../adr/0010-local-reviews.md).
+13. **Comparison** (owner, 2026-12-03): by default the branch is compared with the repo's default branch, the way a PR into it would be (three-dot, plus the effective diff); another base branch can be picked.
+14. **Uncommitted changes** (owner, 2026-12-03): one switch, **Include uncommitted changes**, off by default, adds the staged, unstaged and new (untracked, not ignored) files of the worktree on top of the branch's last commit.
+15. **Questions on local reviews** (owner, 2026-12-03): Claude Code answers inside the owner's real worktree (Read, Grep and Glob only) when the review shows uncommitted changes; T3, and Claude Code otherwise, answer in a throwaway copy of exactly what the page shows. T3's clean-check reset never runs in the owner's worktree.
+16. **Links from the tracker** (owner, 2026-12-03): on the Desk card, the Tracker's table rows and a topic's detail page, wherever a repository or worktree path or a branch name is shown, it becomes a link to its local review. Only paths on this machine (owner, 2026-12-03: current machine only); links whose path is not here keep showing as plain text.
 
 ## Behaviour
 
@@ -94,6 +101,36 @@ Under `/api/review/`, as B13 without the `{viewer}` path segments, the progress 
 
 On Axiom's Settings page, a **Review** section (Decision 9): AI on or off (default on, since the owner's Claude Code login is always present), model and effort for the reading plan (default Sonnet, medium), per-call timeout (default 5 min). Question models are picked on the ask box (Decision 10). The patch limits stay constants. Review Claude Code calls run one at a time in their own queue, separate from Steward's.
 
+### Local reviews (Decisions 12–16)
+
+How git is read: ADR [0010](../adr/0010-local-reviews.md).
+
+**Id.** `local:<repo>:<branch>...<base>`, where `<repo>` is the absolute path of the repo's main worktree. Git ref names can contain neither `:` nor `..`, so the id splits on its last `:` and then on `...`. Two short forms are accepted and replaced (`replaceState`) by the full id once read: `local:<path>:<branch>` (base = the default branch) and `local:<path>` (the branch checked out at that path). `<path>` may be any folder inside the repo or any of its worktrees.
+
+**Way in.** `/review` has two modes, **PR or MR link** (as before) and **Local repo**:
+- *Repo*: a path, with suggestions from the repository and worktree links of topics whose path exists on this machine, shown as their main repo.
+- *Branch*: the repo's local branches, newest commit first; a branch checked out in a worktree shows that worktree's path.
+- *Compared with*: the default branch (`origin/HEAD`, else `main`, else `master`), changeable; the last choice is remembered per repo (browser storage).
+- Open routes to the full id. A path that is not a git repo shows "Not a git repo on this machine."
+
+**Following worktrees.** Every read runs `git worktree list` and finds where the branch is checked out now; uncommitted changes come from there. A branch checked out nowhere has no uncommitted changes, and the switch is off with the hint "Not checked out in any worktree".
+
+**The diff.** The real diff is `merge-base(base, branch)` → branch, as a PR would show it. The effective diff is git's own test merge of the branch into the base (`git merge-tree --write-tree`) compared with the base's tip; conflicts fall back to the real diff with the reason "the branch conflicts with <base>". Effective stays the default (B8). With the switch on, the head is a snapshot commit of the worktree (ADR 0010), so both diffs, file text and viewed ticks treat uncommitted changes like a commit. No git call ever changes a branch, the index or a working tree.
+
+**Header.** Repo (its folder name, the full path on hover), branch → a *Compared with* picker of the repo's branches (changing it routes to the new id), the worktree path (or "not checked out"), the short head sha, size label and counts. No author, approvals, state, or "Comment or approve" link. With the switch on, a chip "+ uncommitted".
+
+**Uncommitted files.** With the switch on (View menu, under Diff), files whose change includes uncommitted edits carry an "uncommitted" mark in the file list and the diff header. The switch is a view setting (`axiom-review-view`), not part of the id.
+
+**Staying current.** The page checks every 5 s (the branch tip and, with the switch on, the worktree's status) and shows "The branch changed since you opened this." with Reload. Nothing redraws on its own.
+
+**Storage.** Local diffs and file text are read from git each time and not stored in `review_diff` or `review_content`; viewed marks, plans and questions are stored as for PRs, keyed by the full id (a plan per head, so a new snapshot needs a new plan).
+
+**AI.** The reading plan works unchanged. Questions follow Decision 15: the throwaway copy is an export of the shown commit (`git archive`) under `review/repos/local/`, pruned like checkouts; the real worktree is only ever read.
+
+**Links from the tracker** (Decision 16). Repository and worktree links open `local:<path>` (the branch checked out there); a branch link opens `local:<repo>:<branch>` with the repo taken from the topic's repository link, or failing that the repo of one of its worktree links; a branch with no repo on the topic stays plain text. The web asks the server once per page which paths exist here (`POST /api/review/local/paths`).
+
+**API.** `GET /api/review/local/repo?path=` (main repo, default branch, branches with their worktrees and tips), `GET /api/review/local/suggestions`, `POST /api/review/local/paths`, and the existing `/api/review/{id}` routes for local ids with `uncommitted=1` on `GET {id}`, `{id}/content` and `{id}/head`.
+
 ## Open questions
 
 1. GitHub Enterprise hosts: `gh` supports them; should the paste box accept non-`github.com` GitHub links? (Default: no, github.com only.)
@@ -106,3 +143,13 @@ On Axiom's Settings page, a **Review** section (Decision 9): AI on or off (defau
    - Answered 2026-12-03: yes (Decision 11).
 5. T3 questions: does `t3 thread start <path inside the project>` run the thread in that folder, or in the project's root? If the root, Axiom registers each checkout as its own T3 project, or names the checkout's path in the prompt. R7 checks this first.
    - Answered 2026-12-03 (R7 probe): the thread runs in the project's root, not the sub-folder. Axiom registers one T3 project, "Axiom review checkouts", for `<dir of the Axiom DB>/review/repos` and names the checkout's absolute path in the prompt. T3 threads run in that project's runtime mode (full access), so the clean-check after each answer stays essential.
+6. Local reviews: one switch for staged, unstaged and new files, off by default, or separate switches?
+   - Answered 2026-12-03: one switch, off by default (Decision 14).
+7. Questions on local reviews: Claude Code in the real worktree (read-only tools), T3 in a throwaway copy?
+   - Answered 2026-12-03: agreed (Decision 15).
+8. Where do tracker links to local reviews go: the Desk card, the Tracker's table rows, a topic's detail page?
+   - Answered 2026-12-03: all three, replacing the project paths and branch names where they are displayed (Decision 16).
+9. Paths on other machines (e.g. worktrees on slopfactory)?
+   - Answered 2026-12-03: current machine only (Decision 16).
+10. Comparison: PR-style against the default branch, or a plain two-branch comparison?
+   - Answered 2026-12-03: the default branch by default, with an option to compare with a different branch (Decision 13).

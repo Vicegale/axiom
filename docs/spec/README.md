@@ -14,6 +14,6 @@ Each section is one file with **Intent**, **Decisions** and **Open questions**. 
 | 07 | [Work-log migration](07-work-log-migration.md) | Replacing GPT Command Center's `docs/work/` | stub |
 | 08 | [History](08-history.md) | What a topic's history is made of, now that there is no log | settled |
 | 09 | [Visual design](09-visual-design.md) | Look, layout and density of the UI | settled |
-| 10 | [Review](10-review.md) | Reading one GitHub PR or GitLab MR: files by kind, diff, viewed ticks, AI plan and questions | settled |
+| 10 | [Review](10-review.md) | Reading one GitHub PR, GitLab MR or local branch: files by kind, diff, viewed ticks, AI plan and questions | settled |
 
 Suggested order: 01 next (it is v1: settle the topic core fields, status rules, specs and tasks), then 03's autonomy rule, then 04 and 05 (needed to build v1), then 06, 02, 07.

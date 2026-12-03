@@ -2,7 +2,7 @@
 
 - Status: approved (2026-12-03)
 - Created: 2026-12-03
-- Builds: 10 Review. Out of scope: everything outside Baton's review flow (see 10 Intent), writing to GitHub or GitLab.
+- Builds: 10 Review (and its local reviews, below). Out of scope: everything outside Baton's review flow (see 10 Intent), writing to GitHub or GitLab.
 
 ## How it is built
 
@@ -27,3 +27,16 @@ Order: R1; then R2; then R3 with R5 and R6's back end alongside; then R4, R7 and
 ## Open questions
 
 See 10-review.md, Open questions.
+
+## Local reviews (added 2026-12-03)
+
+Spec 10 Decisions 12–16 and Local reviews; ADR 0010. Same way of working as above. Topic `axiom-review`.
+
+| Slice | What | Size | Needs | Done when |
+| --- | --- | --- | --- | --- |
+| L1 | **Reading a local repo.** `local:` ids in core `review-id.ts` (and the web copy), with the two short forms; `LocalPlatform` (ADR 0010): main repo, default base, branches with worktrees, real and effective diff, file text, head check, snapshot commit for uncommitted changes; the service and routes take local ids (`uncommitted=1`; nothing stored in `review_diff`/`review_content`); `GET /api/review/local/repo`, `GET /api/review/local/suggestions` (topic repository/worktree links that exist here), `POST /api/review/local/paths`. | L | – | Tests on temporary git repos (worktrees, renames, binary, untracked, conflicts, a moved branch); the owner's index and files unchanged after every call (checked in tests); a real read of an Axiom worktree through the API. |
+| L2 | **Local review page.** `/review` modes (PR or MR link / Local repo) with repo suggestions, branch and base pickers, remembered base per repo; short ids replaced by the full id; local header (repo, branch → Compared with picker, worktree, sha, "+ uncommitted" chip); Include uncommitted changes in the View menu (disabled with its hint when not checked out); uncommitted marks in the list and diff header; the 5 s change check and banner. | M | L1 | Tests; browser check on a real local repo with a worktree and uncommitted edits, both themes, 1440 px and 900 px. |
+| L3 | **AI on local reviews.** Plan works for local ids; question copies by `git archive` under `review/repos/local/` with the 2-day prune; Claude Code in the owner's worktree when uncommitted changes are shown, else the copy; T3 always the copy, clean-check confined to the copy. | M | L1 | Tests with fake `claude`/`t3`; one real Claude Code question on an uncommitted change checked by hand; owner's worktree unchanged. |
+| L4 | **Links from the tracker.** Wherever the Desk card, the Tracker's table rows (every layout that shows them) and a topic's detail page show a repository or worktree path or a branch name, it links to its local review (Decision 16), using `POST /api/review/local/paths` once per page; paths not on this machine stay plain text. | M | L1 | Tests; browser check of each place. |
+
+Order: L1; then L2 and L4; then L3.

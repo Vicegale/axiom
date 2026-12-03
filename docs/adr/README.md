@@ -13,3 +13,4 @@ One file per decision, numbered: `0001-short-slug.md`. Copy [0000-template.md](0
 | [0007](0007-review-platform-connectors.md) | Review reads GitHub through `gh` and GitLab through `glab` | accepted |
 | [0008](0008-review-diff-rendering.md) | Review diffs render in the browser with Shiki and Tree-sitter, loaded lazily | accepted |
 | [0009](0009-review-model-calls.md) | Review plans run as headless Claude Code calls; line questions run in Claude Code or T3 | accepted |
+| [0010](0010-local-reviews.md) | Local reviews read git directly, with uncommitted changes as a snapshot commit | accepted |
