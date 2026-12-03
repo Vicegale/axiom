@@ -8,6 +8,7 @@ import type {
   TopicStatus,
   WorkItemStatus,
 } from "./lib/domain";
+import type { PlanState, ReviewSettingsView } from "./review/plan/types";
 import type { ReviewData, ReviewViewName, ViewedMark } from "./review/types";
 
 // ---- shapes returned by the server (packages/server/src/app.ts) ----------------------------
@@ -318,6 +319,14 @@ export interface Settings {
   layout: "inbox" | "board" | "console";
   theme: "dark" | "light" | "system";
   steward: StewardSettings;
+  /** The Review section: AI on or off, the reading plan's model and effort, the call timeout. */
+  review: ReviewSettings;
+}
+
+export interface ReviewSettings {
+  ai: boolean;
+  plan: { model: string; effort: Effort };
+  timeoutMin: number;
 }
 
 export type StewardLevel = "urgent" | "attention" | "info";
@@ -712,6 +721,10 @@ export const api = {
   reviewViewed: (id: string) => request<ViewedMark[]>("GET", `/api/review/${enc(id)}/viewed`),
   setReviewViewed: (id: string, viewed: boolean, files: { path: string; contentKey: string }[]) =>
     request<ViewedMark[]>("PUT", `/api/review/${enc(id)}/viewed`, { viewed, files }),
+  reviewSettings: () => request<ReviewSettingsView>("GET", "/api/review/settings"),
+  reviewPlan: (id: string) => request<PlanState>("GET", `/api/review/${enc(id)}/plan`),
+  startReviewPlan: (id: string, force: boolean) =>
+    request<PlanState>("POST", `/api/review/${enc(id)}/plan${force ? "?force=true" : ""}`),
   topics: () => request<TopicListItem[]>("GET", "/api/topics?all=1"),
   topic: (slug: string) => request<TopicDetailData>("GET", `/api/topics/${enc(slug)}`),
   tasks: (slug: string) => request<TaskItem[]>("GET", `/api/topics/${enc(slug)}/tasks`),

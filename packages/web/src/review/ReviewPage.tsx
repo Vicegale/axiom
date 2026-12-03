@@ -11,6 +11,7 @@ import { parseReviewTarget, type ReviewTarget } from "./lib/review-id";
 import { useViewSettings } from "./lib/viewSettings";
 import { FileList } from "./list/FileList";
 import { isViewed, listOrder } from "./list/model";
+import { usePlanView } from "./plan/usePlanView";
 import { ReviewBar } from "./ReviewBar";
 import { ReviewHeader } from "./ReviewHeader";
 import { useNewCommits, useReviewData, useViewed } from "./useReviewData";
@@ -138,6 +139,19 @@ function Review({ target }: { target: ReviewTarget }) {
     [navigate, hrefFor, setClosed],
   );
 
+  // The reading plan: its bar, topics and picker (R6). `plan.settings` falls back from By reading
+  // plan to By type until a plan exists.
+  const plan = usePlanView({
+    id: target.id,
+    headSha: data?.pr.headSha,
+    files,
+    viewed: viewed.marks,
+    settings,
+    onSettings: setSettings,
+    selectedPath,
+    select,
+  });
+
   const reload = () => {
     setProblem(null);
     setReloads((n) => n + 1);
@@ -225,8 +239,9 @@ function Review({ target }: { target: ReviewTarget }) {
               files={data.diff.files}
               viewed={viewed.marks}
               selected={selectedPath}
-              settings={settings}
+              settings={plan.settings}
               onSettings={setSettings}
+              plan={plan.view}
               onSelect={select}
               onToggle={viewed.toggle}
               hrefFor={hrefFor}

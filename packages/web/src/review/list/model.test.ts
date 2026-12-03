@@ -14,6 +14,7 @@ import {
   treeFiles,
   unviewed,
 } from "./model";
+import { groupByPlan, planOrder, topicIndexOf } from "./plan";
 
 const paths = (fs: { path: string }[]) => fs.map((f) => f.path);
 
@@ -199,5 +200,78 @@ describe("tallies", () => {
     const marks = new Map([[a.path, a.contentKey]]);
     expect(tally([a, b, lock], marks)).toEqual({ viewed: 1, total: 2 });
     expect(paths(unviewed([a, b, lock], marks))).toEqual(["b.ts"]);
+  });
+});
+
+describe("groupByPlan", () => {
+  const files = [
+    file("src/a.ts", "application"),
+    file("src/b.ts", "backend"),
+    file("src/a.test.ts", "test"),
+    file("README.md", "documentation"),
+    file("config.yml", "configuration"),
+    file("notes.txt", "other"),
+    file("late.ts", "application"),
+    file("yarn.lock", "lock"),
+  ];
+
+  it("puts code first, then Tests, Documentation, Configuration and Other, each in the plan's order", () => {
+    const g = groupByPlan(files, [
+      {
+        title: "All of it",
+        paths: ["notes.txt", "config.yml", "README.md", "src/a.test.ts", "src/b.ts", "src/a.ts"],
+      },
+    ]);
+    const t = g.topics[0];
+    expect(t?.sections.map((s) => [s.label, paths(s.files)])).toEqual([
+      [null, ["src/b.ts", "src/a.ts"]],
+      ["Tests", ["src/a.test.ts"]],
+      ["Documentation", ["README.md"]],
+      ["Configuration", ["config.yml"]],
+      ["Other", ["notes.txt"]],
+    ]);
+    expect(paths(t?.files ?? [])).toEqual([
+      "src/b.ts",
+      "src/a.ts",
+      "src/a.test.ts",
+      "README.md",
+      "config.yml",
+      "notes.txt",
+    ]);
+  });
+
+  it("lists files gained after the plan as extra, and lock files apart", () => {
+    const g = groupByPlan(files, [{ title: "T", paths: ["src/a.ts"] }]);
+    expect(paths(g.extra)).toEqual([
+      "src/b.ts",
+      "src/a.test.ts",
+      "README.md",
+      "config.yml",
+      "notes.txt",
+      "late.ts",
+    ]);
+    expect(paths(g.locks)).toEqual(["yarn.lock"]);
+    expect(paths(planOrder(g)).at(-1)).toBe("yarn.lock");
+  });
+
+  it("skips paths the PR no longer has, drops empty topics and counts a path once", () => {
+    const g = groupByPlan(files, [
+      { title: "Gone", paths: ["removed.ts"] },
+      { title: "Real", paths: ["src/a.ts", "yarn.lock", "src/a.ts"] },
+      { title: "Again", paths: ["src/a.ts"] },
+    ]);
+    expect(g.topics.map((t) => [t.index, t.title, paths(t.files)])).toEqual([
+      [0, "Real", ["src/a.ts"]],
+    ]);
+  });
+
+  it("finds the topic of a file; none for extra and lock files", () => {
+    const g = groupByPlan(files, [
+      { title: "A", paths: ["src/a.ts"] },
+      { title: "B", paths: ["src/b.ts"] },
+    ]);
+    expect(topicIndexOf(g, "src/b.ts")).toBe(1);
+    expect(topicIndexOf(g, "late.ts")).toBeNull();
+    expect(topicIndexOf(g, "yarn.lock")).toBeNull();
   });
 });

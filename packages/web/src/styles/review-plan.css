@@ -1,0 +1,26 @@
+/* Reading plan: the bar, the topic picker, topic headings (spec 10, R6) */
+.rv-plan { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; margin: 0; font-size: 0.75rem; color: var(--text-2); }
+.rv-plan[data-state="failed"] { color: color-mix(in srgb, var(--st-error) var(--ink-mix, 70%), var(--text)); }
+.rv-plan-error { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
+.rv-plan-note { color: var(--meta); }
+.rv-suggest { width: 100%; justify-content: center; }
+.rv-link { padding: 0; border: 0; background: none; color: var(--focus); font: inherit; cursor: pointer; }
+.rv-link:hover { text-decoration: underline; }
+.rv-spin {
+  width: 0.75rem; height: 0.75rem; border: 2px solid var(--line-strong); border-top-color: var(--focus); border-radius: 50%;
+  animation: rv-spin 0.9s linear infinite;
+}
+@keyframes rv-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rv-spin { animation: none; } }
+
+.rv-topics { display: flex; align-items: center; gap: 0.25rem; }
+.rv-topics select {
+  flex: 1; min-width: 0; height: 1.625rem; padding: 0 0.375rem; border: 1px solid var(--control); border-radius: 0.1875rem;
+  background: var(--bg); color: var(--text); font-size: 0.75rem;
+}
+.rv-topics .btn { padding: 0 0.5rem; }
+
+.rv-group[data-extra] > .rv-gh .rv-gh-label, .rv-group[data-extra] > .rv-gh .count { font-style: italic; color: var(--meta); }
+.rv-sub { margin-top: 0.125rem; }
+.rv-sub .rv-gh { font-weight: 500; font-size: 0.625rem; text-transform: uppercase; letter-spacing: 0.03em; }
+.rv-topic-n { flex: none; color: var(--meta); font-weight: 400; font-variant-numeric: tabular-nums; }
