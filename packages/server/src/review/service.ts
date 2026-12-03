@@ -42,6 +42,9 @@ export interface ReviewDiff {
   fetchedAt: string;
   /** The view this diff is (not always the one asked for). */
   view: ReviewView;
+  /** The base the effective diff was taken from (the test merge's first parent); null for the real view. */
+  effectiveBase: string | null;
+  /** Why this isn't the view asked for ("Showing the real diff: <note>"), or a stand-in notice, or the truncation note. */
   note: string | null;
 }
 
@@ -62,7 +65,6 @@ export interface ReviewServiceOptions {
 }
 
 export const SHA = /^[0-9a-f]{7,64}$/i;
-const EFFECTIVE_NOTE = "Showing the real diff: the effective diff is not available yet.";
 
 interface DiffRow {
   base_sha: string;
@@ -124,11 +126,26 @@ export class ReviewService {
   async read(t: ReviewTarget, view: ReviewView): Promise<{ pr: PrDetails; diff: ReviewDiff }> {
     return this.call(t, async (platform) => {
       const pr = await platform.details();
-      // View `effective` is R5: until then it serves the real diff and says so.
-      const note = view === "effective" ? EFFECTIVE_NOTE : null;
-      const stored = this.stored(t.id, pr.headSha, "real", "");
-      const diff = stored ?? (await this.fetchReal(platform, pr));
-      return { pr, diff: { ...diff, note: note ?? diff.note } };
+      const real = async () =>
+        this.stored(t.id, pr.headSha, "real", "") ?? (await this.fetchReal(platform, pr));
+      if (view === "real") return { pr, diff: await real() };
+      // The target moves without the head moving, so the effective diff is read every time.
+      const eff = await platform.effectiveDiff(pr);
+      if (eff.ok) return { pr, diff: this.saveEffective(pr, eff.diff, eff.effectiveBase) };
+      if (eff.unreadable) {
+        const last = this.lastEffective(t.id, pr.headSha);
+        if (last) {
+          return {
+            pr,
+            diff: {
+              ...last,
+              note: `${eff.reason}; showing the last effective diff read for this head (${last.fetchedAt})`,
+            },
+          };
+        }
+      }
+      const diff = await real();
+      return { pr, diff: { ...diff, note: eff.reason } };
     });
   }
 
@@ -138,7 +155,26 @@ export class ReviewService {
         "SELECT base_sha, truncated, note, files, fetched_at FROM review_diff WHERE pr_id = ? AND head_sha = ? AND view = ? AND effective_base = ?",
       )
       .get(prId, head, view, base) as DiffRow | undefined;
-    if (!row) return null;
+    return row ? this.fromRow(prId, head, view, base, row) : null;
+  }
+
+  /** The newest stored effective diff of this head, whatever its base. */
+  private lastEffective(prId: string, head: string): ReviewDiff | null {
+    const row = this.o.db
+      .prepare(
+        "SELECT base_sha, truncated, note, files, fetched_at, effective_base FROM review_diff WHERE pr_id = ? AND head_sha = ? AND view = 'effective' ORDER BY fetched_at DESC, rowid DESC LIMIT 1",
+      )
+      .get(prId, head) as (DiffRow & { effective_base: string }) | undefined;
+    return row ? this.fromRow(prId, head, "effective", row.effective_base, row) : null;
+  }
+
+  private fromRow(
+    prId: string,
+    head: string,
+    view: ReviewView,
+    base: string,
+    row: DiffRow,
+  ): ReviewDiff {
     const files = (JSON.parse(row.files) as DiffFile[]).map(enrich);
     return {
       prId,
@@ -149,16 +185,52 @@ export class ReviewService {
       truncated: row.truncated === 1,
       fetchedAt: row.fetched_at,
       view,
+      effectiveBase: view === "effective" ? base : null,
       note: row.note,
+    };
+  }
+
+  private truncationNote(pr: PrDetails, d: FileDiff): string | null {
+    if (!d.truncated) return null;
+    const host = pr.platform === "github" ? "GitHub" : "GitLab";
+    return `${host} listed ${d.files.length} of this ${pr.platform === "github" ? "PR" : "MR"}'s files; the rest are on ${host}.`;
+  }
+
+  private saveEffective(pr: PrDetails, d: FileDiff, effectiveBase: string): ReviewDiff {
+    const fetchedAt = this.o.now().toISOString();
+    const note = this.truncationNote(pr, d);
+    this.o.db
+      .prepare(
+        "INSERT OR REPLACE INTO review_diff (pr_id, head_sha, view, effective_base, base_sha, truncated, note, files, fetched_at) VALUES (?, ?, 'effective', ?, ?, ?, ?, ?, ?)",
+      )
+      .run(
+        pr.id,
+        pr.headSha,
+        effectiveBase,
+        d.baseSha,
+        d.truncated ? 1 : 0,
+        note,
+        JSON.stringify(d.files),
+        fetchedAt,
+      );
+    return {
+      prId: pr.id,
+      platform: pr.platform,
+      headSha: pr.headSha,
+      baseSha: d.baseSha,
+      files: sortFiles(d.files.map(enrich)),
+      truncated: d.truncated,
+      fetchedAt,
+      view: "effective",
+      effectiveBase,
+      note,
     };
   }
 
   private async fetchReal(platform: ReviewPlatform, pr: PrDetails): Promise<ReviewDiff> {
     const d: FileDiff = await platform.realDiff(pr);
     const fetchedAt = this.o.now().toISOString();
-    const note = d.truncated
-      ? `${pr.platform === "github" ? "GitHub" : "GitLab"} listed ${d.files.length} of this ${pr.platform === "github" ? "PR" : "MR"}'s files; the rest are on ${pr.platform === "github" ? "GitHub" : "GitLab"}.`
-      : null;
+    const note = this.truncationNote(pr, d);
     this.o.db
       .prepare(
         "INSERT OR REPLACE INTO review_diff (pr_id, head_sha, view, effective_base, base_sha, truncated, note, files, fetched_at) VALUES (?, ?, 'real', '', ?, ?, ?, ?, ?)",
@@ -181,6 +253,7 @@ export class ReviewService {
       truncated: d.truncated,
       fetchedAt,
       view: "real",
+      effectiveBase: null,
       note,
     };
   }

@@ -73,10 +73,20 @@ export interface FileDiff {
   truncated: boolean;
 }
 
-/** R5 fills this in: the diff of what merging would change, or why there isn't one. */
+/**
+ * The diff of what merging would change, or why there isn't one. `unreadable` marks a failed
+ * platform read (as opposed to a known reason), so the service may stand in a stored diff.
+ */
 export type EffectiveDiffResult =
   | { ok: true; diff: FileDiff; effectiveBase: string }
-  | { ok: false; reason: string };
+  | { ok: false; reason: string; unreadable?: boolean };
+
+/** GitHub lists at most this many files of a compare. */
+export const GITHUB_FILE_CAP = 300;
+
+export function testMergeUnreadable(): EffectiveDiffResult {
+  return { ok: false, reason: "the test merge couldn't be read", unreadable: true };
+}
 
 export interface ReviewPlatform {
   readonly target: ReviewTarget;
@@ -85,16 +95,11 @@ export interface ReviewPlatform {
   headSha(): Promise<string>;
   /** Files changed since the merge base, as the platform counts them. */
   realDiff(details: PrDetails): Promise<FileDiff>;
-  /**
-   * SEAM (R5): the effective diff, from the platform's test merge. R1 implementations answer
-   * `{ok:false}` so the service falls back to the real diff with the reason as its note.
-   */
+  /** The effective diff, from the platform's test merge; `{ok:false}` carries the reason it can't be had. */
   effectiveDiff(details: PrDetails): Promise<EffectiveDiffResult>;
   /** The file's text at `sha`; null when the file is not there. Rejects over {@link MAX_CONTENT_CHARS}. */
   fileText(path: string, sha: string): Promise<string | null>;
 }
-
-export const EFFECTIVE_NOT_BUILT = "the effective diff is not available yet";
 
 let scratch: string | null = null;
 /** An empty working folder for CLI calls, so neither CLI picks up a repository from the current directory. */
