@@ -49,6 +49,7 @@ import { defaultT3Cli } from "./providers/t3/replies.js";
 import { livePendingApprovals, registerRequestRoutes } from "./requests.js";
 import { RepoCheckouts } from "./review/checkouts.js";
 import { findGlab } from "./review/glab.js";
+import { LocalCopies } from "./review/local-copies.js";
 import { ReviewPlans } from "./review/plan.js";
 import { ReviewQuestions } from "./review/questions.js";
 import { ReviewCallQueue } from "./review/queue.js";
@@ -1231,8 +1232,11 @@ export function createApp(ctx: AppContext): Hono {
     const cli = ax.getSetting("claudeCli");
     return typeof cli === "string" && cli ? cli : (ctx.claudeCli ?? "claude");
   };
+  const reviewRoot = join(dirname(ctx.dbPath), "review", "repos");
+  /** Throwaway copies of local reviews' commits, under `review/repos/local/` (inside the T3 project). */
+  const reviewCopies = new LocalCopies({ root: reviewRoot });
   const reviewCheckouts = new RepoCheckouts({
-    root: join(dirname(ctx.dbPath), "review", "repos"),
+    root: reviewRoot,
     ghCli: ctx.ghCli ?? findGh(),
     remoteUrl: ctx.reviewRemoteUrl,
   });
@@ -1242,6 +1246,7 @@ export function createApp(ctx: AppContext): Hono {
     service: reviewService,
     queue: reviewQueue,
     checkouts: reviewCheckouts,
+    copies: reviewCopies,
     settings: reviewSettings,
     claudeCli: claudeCliNow,
     t3Cli: () => {

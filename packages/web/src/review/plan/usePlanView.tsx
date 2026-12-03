@@ -33,6 +33,8 @@ interface Input {
   /** The file the page has open. When it lands in another topic the picker follows (R4's j/k/v). */
   selectedPath: string | null;
   select: (path: string) => void;
+  /** Local reviews: the page shows the worktree's uncommitted changes (the plan is about that snapshot). */
+  uncommitted?: boolean;
 }
 
 /**
@@ -42,6 +44,9 @@ interface Input {
  */
 export function usePlanView(i: Input): { view: PlanView; settings: ViewSettings } {
   const { id, headSha, files, viewed, settings, onSettings, selectedPath, select } = i;
+  const uncommitted = i.uncommitted === true;
+  const uncommittedRef = useRef(uncommitted);
+  uncommittedRef.current = uncommitted;
   const [ai, setAi] = useState<boolean | null>(null);
   const [state, setState] = useState<PlanState | null>(null);
   const [requestError, setRequestError] = useState<string | null>(null);
@@ -68,7 +73,7 @@ export function usePlanView(i: Input): { view: PlanView; settings: ViewSettings 
     if (!ai || !headSha) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    api.reviewPlan(id).then(
+    api.reviewPlan(id, uncommittedRef.current).then(
       (s) => {
         if (!live) return;
         setState(s);
@@ -93,7 +98,7 @@ export function usePlanView(i: Input): { view: PlanView; settings: ViewSettings 
     (force: boolean) => {
       setRequestError(null);
       switchWhenReady.current = true;
-      api.startReviewPlan(id, force).then(
+      api.startReviewPlan(id, force, uncommittedRef.current).then(
         (s) => {
           setState(s);
           setPoll((n) => n + 1);

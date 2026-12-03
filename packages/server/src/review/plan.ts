@@ -2,8 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { AxiomError, type ReviewSettings, type ReviewTarget } from "@axiom/core";
 import { runReviewCall } from "./claude-call.js";
 import { type CheckedPlan, checkPlan, type PlanAdjustments, type PlanTopic } from "./plan-check.js";
-import { buildPlanPrompt, PLAN_SCHEMA, PLAN_SYSTEM_PROMPT } from "./plan-prompt.js";
-import { LOCAL_AI_NOT_YET } from "./platform.js";
+import { buildPlanPrompt, PLAN_SCHEMA, planSystemPrompt } from "./plan-prompt.js";
 import type { ReviewCallQueue } from "./queue.js";
 import type { ReviewDiff, ReviewFile, ReviewService } from "./service.js";
 
@@ -109,11 +108,13 @@ export class ReviewPlans {
   }
 
   /** The current head is the head of the newest stored diff: the commit the page last showed. */
-  private currentHead(prId: string): string | null {
-    return this.o.service.latestDiff(prId)?.headSha ?? null;
+  private currentHead(t: ReviewTarget, uncommitted: boolean): string | null {
+    // A local review's diff is not stored: the page's last read of it (with this switch) stands in.
+    if (t.platform === "local") return this.o.service.shownHead(t.id, uncommitted);
+    return this.o.service.latestDiff(t.id)?.headSha ?? null;
   }
 
-  state(t: ReviewTarget): PlanState {
+  state(t: ReviewTarget, uncommitted = false): PlanState {
     const enabled = this.o.settings().ai;
     const none: PlanState = {
       status: "none",
@@ -125,7 +126,7 @@ export class ReviewPlans {
       enabled,
     };
     if (!enabled) return none;
-    const head = this.currentHead(t.id);
+    const head = this.currentHead(t, uncommitted);
     const forHead = head ? this.row(t.id, head) : undefined;
     const row = forHead ?? this.newest(t.id);
     const plan = row ? this.stored(row) : null;
@@ -153,25 +154,36 @@ export class ReviewPlans {
    * Starts a plan job unless one is running or (without `force`) the current head already has a
    * plan. Returns the state; the job runs on its own.
    */
-  async start(t: ReviewTarget, force: boolean): Promise<PlanState> {
+  async start(t: ReviewTarget, force: boolean, uncommitted = false): Promise<PlanState> {
     if (!this.o.settings().ai) throw new AxiomError("conflict", "AI is off here");
-    if (t.platform === "local") throw new AxiomError("conflict", LOCAL_AI_NOT_YET);
     const running = this.jobs.get(t.id);
-    if (running) return this.state(t);
+    if (running) return this.state(t, uncommitted);
 
     // The diff the page last showed, so the plan matches what the owner sees; read one first when
-    // this PR was never opened.
-    const details = await this.o.service.call(t, (p) => p.details());
-    const diff: ReviewDiff =
-      this.o.service.latestDiff(t.id) ?? (await this.o.service.read(t, "effective")).diff;
+    // this PR was never opened. A local review has no stored diff: the page's last read of it with
+    // the same "uncommitted" switch (the head is then the snapshot commit), else one now.
+    let details: { title: string; headBranch: string; baseBranch: string };
+    let diff: ReviewDiff;
+    let repoName = t.platform === "local" ? "" : t.project;
+    let hasUncommitted = false;
+    if (t.platform === "local") {
+      const view = await this.o.service.localView(t, uncommitted);
+      details = { title: "", headBranch: view.pr.branch, baseBranch: view.pr.base };
+      diff = view.diff;
+      repoName = view.pr.repoName;
+      hasUncommitted = view.pr.uncommitted.on && view.pr.uncommitted.hasChanges;
+    } else {
+      details = await this.o.service.call(t, (p) => p.details());
+      diff = this.o.service.latestDiff(t.id) ?? (await this.o.service.read(t, "effective")).diff;
+    }
     const files = diff.files.filter((f) => !isLock(f));
     if (files.length === 0) throw new AxiomError("conflict", "Nothing to plan");
 
     // The awaits above let another request start a job meanwhile.
-    if (this.jobs.has(t.id)) return this.state(t);
+    if (this.jobs.has(t.id)) return this.state(t, uncommitted);
     const held = this.failures.get(t.id);
     if (!force && this.row(t.id, diff.headSha) && !(held && held.headSha === diff.headSha)) {
-      return this.state(t);
+      return this.state(t, uncommitted);
     }
 
     const settings = this.o.settings();
@@ -182,18 +194,19 @@ export class ReviewPlans {
     };
     this.jobs.set(t.id, job);
     const prompt = buildPlanPrompt({
-      repo: t.project,
-      number: t.number,
+      repo: repoName,
+      number: t.platform === "local" ? 0 : t.number,
       title: details.title,
       headBranch: details.headBranch,
       baseBranch: details.baseBranch,
       files,
+      ...(t.platform === "local" ? { local: { uncommitted: hasUncommitted } } : {}),
     });
-    const run = this.run(t.id, job, files, prompt, settings).finally(() => {
+    const run = this.run(t.id, job, files, prompt, settings, t.platform === "local").finally(() => {
       this.jobs.delete(t.id);
     });
     this.idle = Promise.all([this.idle, run.catch(() => {})]).then(() => {});
-    return this.state(t);
+    return this.state(t, uncommitted);
   }
 
   private async run(
@@ -202,6 +215,7 @@ export class ReviewPlans {
     files: ReviewFile[],
     prompt: string,
     settings: ReviewSettings,
+    local: boolean,
   ): Promise<void> {
     const began = Date.now();
     try {
@@ -211,7 +225,7 @@ export class ReviewPlans {
           model: settings.plan.model,
           effort: settings.plan.effort,
           prompt,
-          systemPrompt: PLAN_SYSTEM_PROMPT,
+          systemPrompt: planSystemPrompt(local),
           schema: PLAN_SCHEMA,
           timeoutMs: settings.timeoutMin * 60_000,
           env: this.o.env,

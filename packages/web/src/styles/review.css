@@ -149,6 +149,7 @@
 .rv-renamed, .rv-copied { color: color-mix(in srgb, var(--st-review) var(--ink-mix), var(--text)); }
 .rv-changed { color: color-mix(in srgb, var(--st-hitl) var(--ink-mix), var(--text)); border-color: var(--st-hitl); }
 .rv-chip.rv-uncommitted { color: color-mix(in srgb, var(--st-hitl) var(--ink-mix), var(--text)); border-color: var(--st-hitl); }
+.rv-udot { flex: none; width: 0.4375rem; height: 0.4375rem; border-radius: 50%; background: var(--st-hitl); }
 .rv-title .rv-chip { font-size: 0.6875rem; }
 .rv-file:focus-visible, .rv-gh-btn:focus-visible { outline-offset: -2px; }
 

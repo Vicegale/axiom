@@ -73,6 +73,9 @@ export interface ReviewServiceOptions {
   gitBin?: string;
 }
 
+/** Local reads kept for plans and questions. */
+const SHOWN_CAP = 12;
+
 export const SHA = /^[0-9a-f]{7,64}$/i;
 
 interface DiffRow {
@@ -184,14 +187,48 @@ export class ReviewService {
       effectiveBase,
       note,
     });
+    let diff: ReviewDiff;
     if (view === "effective") {
       const eff = await platform.effectiveDiff(pr);
-      if (eff.ok) {
-        return { pr, diff: make(eff.diff, "effective", eff.effectiveBase, null) };
-      }
-      return { pr, diff: make(await platform.realDiff(pr), "real", null, eff.reason) };
+      diff = eff.ok
+        ? make(eff.diff, "effective", eff.effectiveBase, null)
+        : make(await platform.realDiff(pr), "real", null, eff.reason);
+    } else {
+      diff = make(await platform.realDiff(pr), "real", null, null);
     }
-    return { pr, diff: make(await platform.realDiff(pr), "real", null, null) };
+    this.remember(pr, diff, uncommitted);
+    return { pr, diff };
+  }
+
+  /** Local diffs are not stored; the page's last read of each (id, switch) is kept here, like `latestDiff` for PRs. */
+  private readonly shown = new Map<string, { pr: LocalDetails; diff: ReviewDiff }>();
+
+  private remember(pr: LocalDetails, diff: ReviewDiff, uncommitted: boolean): void {
+    const key = `${pr.id}|${uncommitted ? 1 : 0}`;
+    this.shown.delete(key);
+    this.shown.set(key, { pr, diff });
+    // The oldest reads go first (a diff with patches can be big).
+    for (const old of this.shown.keys()) {
+      if (this.shown.size <= SHOWN_CAP) break;
+      this.shown.delete(old);
+    }
+  }
+
+  /** The head of the local review as the page last showed it (plan state compares plans with it). */
+  shownHead(id: string, uncommitted: boolean): string | null {
+    return this.shown.get(`${id}|${uncommitted ? 1 : 0}`)?.diff.headSha ?? null;
+  }
+
+  /**
+   * What the page shows for a local id and switch: its last read, else one now. Plans and questions
+   * use it, so they match what the owner sees (a snapshot is not rebuilt behind the page's back).
+   */
+  async localView(
+    t: LocalReviewTarget,
+    uncommitted: boolean,
+  ): Promise<{ pr: LocalDetails; diff: ReviewDiff }> {
+    const hit = this.shown.get(`${t.id}|${uncommitted ? 1 : 0}`);
+    return hit ?? this.readLocal(t, "effective", uncommitted);
   }
 
   /**

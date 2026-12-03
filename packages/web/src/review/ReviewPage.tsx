@@ -215,6 +215,7 @@ function Review({
     onSettings: setSettings,
     selectedPath,
     select,
+    uncommitted,
   });
 
   // Previous / Next (and later j/k) follow the list's order: the plan's order when the list is
@@ -278,7 +279,7 @@ function Review({
     return () => window.removeEventListener("keydown", onKey);
   }, [select, setLayout, toggleViewed]);
   // Questions about lines (R7): hidden entirely when AI is off.
-  const questions = useQuestions(target.id);
+  const questions = useQuestions(target.id, uncommitted);
   const askContext = useMemo<AskContext | undefined>(
     () =>
       questions && data
