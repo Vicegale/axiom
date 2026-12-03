@@ -10,7 +10,8 @@ export function checkboxesOn(s: ViewSettings): number {
 /**
  * The header's View button and its menu (B8.2): Split or Unified, Real or Effective, Wrap lines,
  * Hide whitespace changes, Outline new files. The radios show what is drawn now; picking Split
- * or Unified saves an explicit choice that wins over the width rule.
+ * or Unified saves an explicit choice that wins over the width rule. A local review also has
+ * Include uncommitted changes under Diff, off and hinted when its branch is checked out nowhere.
  */
 export function ViewMenu({
   settings,
@@ -18,6 +19,7 @@ export function ViewMenu({
   mode,
   modeLocked,
   onMode,
+  local,
 }: {
   settings: ViewSettings;
   onChange: (patch: Partial<ViewSettings>) => void;
@@ -26,11 +28,14 @@ export function ViewMenu({
   /** The selected file is added or deleted: always unified. */
   modeLocked: boolean;
   onMode: (mode: DiffMode) => void;
+  /** Local reviews only: whether the branch is checked out in a worktree (`pr.uncommitted.available`). */
+  local?: { available: boolean };
 }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const on = checkboxesOn(settings);
+  const withUncommitted = local?.available === true && settings.uncommitted;
+  const on = checkboxesOn(settings) + (withUncommitted ? 1 : 0);
 
   function onToggle(e: { nativeEvent: Event }) {
     const el = menu.current;
@@ -110,6 +115,22 @@ export function ViewMenu({
               <span className="meta"> (everything since the merge base)</span>
             </span>
           </label>
+          {local ? (
+            <label className={local.available ? undefined : "off"}>
+              <input
+                type="checkbox"
+                checked={withUncommitted}
+                disabled={!local.available}
+                onChange={(e) => onChange({ uncommitted: e.target.checked })}
+              />
+              <span>
+                Include uncommitted changes
+                {local.available ? null : (
+                  <span className="meta"> (Not checked out in any worktree)</span>
+                )}
+              </span>
+            </label>
+          ) : null}
         </fieldset>
         <label className={mode === "split" ? "off" : undefined}>
           <input

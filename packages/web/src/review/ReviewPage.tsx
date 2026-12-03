@@ -9,7 +9,7 @@ import { readStored, writeStored } from "../lib/storage";
 import type { AskContext } from "./ask/useAskLayer";
 import { useQuestions } from "./ask/useQuestions";
 import { DiffPane } from "./DiffPane";
-import { parseReviewTarget, type RemoteReviewTarget } from "./lib/review-id";
+import { parseReviewTarget, type ReviewTarget } from "./lib/review-id";
 import { useViewSettings } from "./lib/viewSettings";
 import { FileList } from "./list/FileList";
 import { isChanged, isViewed, listOrder, unviewed } from "./list/model";
@@ -20,6 +20,7 @@ import { usePlanView } from "./plan/usePlanView";
 import { ReviewBar } from "./ReviewBar";
 import { ReviewHeader } from "./ReviewHeader";
 import { ShortcutsDialog } from "./ShortcutsDialog";
+import { isLocalData } from "./types";
 import { useNewCommits, useReviewData, useViewed } from "./useReviewData";
 import "../styles/review.css";
 
@@ -28,21 +29,36 @@ const COLLAPSED_KEY = "axiom.pane.review-files.collapsed";
 const NARROW = "(max-width: 899px)";
 const narrow = () => typeof matchMedia === "function" && matchMedia(NARROW).matches;
 
-/** `/review/:id`: one PR or MR. */
+/** `/review/:id`: one PR, MR or local branch. */
 export function ReviewPage({ id }: { id: string }) {
   const target = useMemo(() => parseReviewTarget(id), [id]);
   const [, navigate] = useLocation();
+  const search = useSearch();
+  // A local review opened with a short id (`local:<path>`) is read as it was opened, and the
+  // address is replaced by the full id the server answers with: `from` is what the page was
+  // opened with, `to` the id now in the address. The page is not loaded again for it.
+  const [alias, setAlias] = useState<{ from: string; to: string } | null>(null);
 
   // A link that names the same PR in another form (a URL) is sent to the canonical id.
   useEffect(() => {
     if (target && target.id !== id) navigate(hrefs.reviewOf(target.id), { replace: true });
   }, [target, id, navigate]);
+  useEffect(() => {
+    if (alias && id !== alias.to && id !== alias.from) setAlias(null);
+  }, [alias, id]);
 
   if (!target || target.id !== id) return <NotAReview />;
-  // Local reviews are read by the server (L1) but the page for them is a later slice (L2).
-  if (target.platform === "local")
-    return <NotAReview message="Local reviews are not shown here yet." />;
-  return <Review key={target.id} target={target} />;
+  const opened = (alias?.to === id ? parseReviewTarget(alias.from) : null) ?? target;
+  return (
+    <Review
+      key={opened.id}
+      target={opened}
+      onCanonical={(to) => {
+        setAlias({ from: opened.id, to });
+        navigate(`${hrefs.reviewOf(to)}${search ? `?${search}` : ""}`, { replace: true });
+      }}
+    />
+  );
 }
 
 function NotAReview({ message = "Not a PR or MR link." }: { message?: string }) {
@@ -63,15 +79,44 @@ function NotAReview({ message = "Not a PR or MR link." }: { message?: string }) 
   );
 }
 
-function Review({ target }: { target: RemoteReviewTarget }) {
+function Review({
+  target: opened,
+  onCanonical,
+}: {
+  target: ReviewTarget;
+  onCanonical: (id: string) => void;
+}) {
   useShell();
   const [settings, setSettings] = useViewSettings();
-  const load = useReviewData(target.id, settings.diffView);
+  const isLocal = opened.platform === "local";
+  const uncommitted = isLocal && settings.uncommitted;
+  // The full id the server answered with for a local review opened by a short one.
+  const [canon, setCanon] = useState<string | undefined>();
+  const load = useReviewData(opened.id, settings.diffView, uncommitted, canon);
   const { data } = load;
+  const answered = data && isLocalData(data) ? data.pr.id : undefined;
+  const replaceAddress = useRef(onCanonical);
+  replaceAddress.current = onCanonical;
+  useEffect(() => {
+    if (!answered || answered === opened.id) return;
+    setCanon(answered);
+    replaceAddress.current(answered);
+  }, [answered, opened.id]);
+  // From here on every call (viewed, plan, questions, file text) names the full id.
+  const target = useMemo(
+    () => (canon ? (parseReviewTarget(canon) ?? opened) : opened),
+    [canon, opened],
+  );
   const [problem, setProblem] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
   const viewed = useViewed(target.id, reloads, setProblem);
-  const moved = useNewCommits(target.id, data?.pr.headSha);
+  const moved = useNewCommits(
+    target.id,
+    data?.pr.headSha,
+    data && isLocalData(data)
+      ? { token: data.pr.headToken, uncommitted: data.pr.uncommitted.on }
+      : undefined,
+  );
   const [, navigate] = useLocation();
   const search = useSearch();
   const wanted = new URLSearchParams(search.split("#")[0]).get("file");
@@ -91,7 +136,11 @@ function Review({ target }: { target: RemoteReviewTarget }) {
   }, []);
 
   // The title: "Review · <title> · Axiom" (useShell adds the rest).
-  const title = data?.pr.title;
+  const title = data
+    ? isLocalData(data)
+      ? `${data.pr.repoName}: ${data.pr.branch}`
+      : data.pr.title
+    : undefined;
   useEffect(() => {
     setDocTitle(title ?? null);
     return () => setDocTitle(null);
@@ -251,7 +300,7 @@ function Review({ target }: { target: RemoteReviewTarget }) {
   };
 
   const where = target.platform === "github" ? "GitHub" : "GitLab";
-  const what = target.platform === "github" ? "PR" : "MR";
+  const what = target.platform === "github" ? "PR" : target.platform === "gitlab" ? "MR" : "branch";
 
   return (
     <div className="rv-app" data-files={closed ? "closed" : "open"}>
@@ -260,7 +309,11 @@ function Review({ target }: { target: RemoteReviewTarget }) {
       <div className="rv-notices">
         {moved ? (
           <div className="rv-notice" role="status">
-            <span>New commits were pushed since you opened this.</span>
+            <span>
+              {isLocal
+                ? "The branch changed since you opened this."
+                : "New commits were pushed since you opened this."}
+            </span>
             <button type="button" className="btn sm" onClick={reload}>
               Reload
             </button>
@@ -273,7 +326,7 @@ function Review({ target }: { target: RemoteReviewTarget }) {
               : `Showing the real diff: ${data.diff.note}`}
           </p>
         ) : null}
-        {data?.diff.truncated ? (
+        {data?.diff.truncated && !isLocal ? (
           <p className="rv-notice" role="status">
             {where} listed {data.diff.files.length} of this {what}'s files; the rest are on {where}.
           </p>
@@ -298,7 +351,6 @@ function Review({ target }: { target: RemoteReviewTarget }) {
       {data ? (
         <ReviewHeader
           data={data}
-          target={target}
           filesOpen={!closed}
           onToggleFiles={() => setClosed(!closed)}
           settings={settings}

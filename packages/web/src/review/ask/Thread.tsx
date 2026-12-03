@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import type { RemoteReviewTarget } from "../lib/review-id";
+import type { ReviewTarget } from "../lib/review-id";
 import { AskBox } from "./AskBox";
 import { normalize, rememberedChoice, TOOL_LABEL } from "./choice";
 import { blobUrl, chipLabel, took } from "./links";
@@ -10,7 +10,7 @@ import type { QuestionsState } from "./useQuestions";
 const AnswerMarkdown = lazy(() => import("./AnswerMarkdown"));
 
 export interface ThreadContext {
-  target: RemoteReviewTarget;
+  target: ReviewTarget;
   /** The PR's head now: a thread asked at another head is stale. */
   headSha: string;
   /** Paths the PR changes: a citation of one opens it in the page. */
@@ -73,6 +73,11 @@ function Turn({ q, ctx }: { q: ReviewQuestion; ctx: ThreadContext }) {
                       >
                         {label}
                       </button>
+                    ) : ctx.target.platform === "local" ? (
+                      // A file the diff does not change has no page to open on a local review.
+                      <span className="rv-cite" title={c.path}>
+                        {label}
+                      </span>
                     ) : (
                       <a
                         className="rv-cite"

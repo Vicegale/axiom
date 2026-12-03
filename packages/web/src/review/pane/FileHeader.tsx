@@ -11,8 +11,9 @@ export function FileHeader({
   folding,
 }: {
   file: ReviewFile;
-  where: "GitHub" | "GitLab";
-  link: string;
+  /** The platform's name; null for a local review, which has no page to open. */
+  where: "GitHub" | "GitLab" | null;
+  link: string | null;
   /** R4: the file changed since the reader ticked it as viewed. */
   changedSince?: boolean;
   /** R4: the Viewed checkbox. */
@@ -33,6 +34,14 @@ export function FileHeader({
         <span className="rv-add">+{file.additions}</span>{" "}
         <span className="rv-del">−{file.deletions}</span>
       </span>
+      {file.uncommitted ? (
+        <span
+          className="rv-chip rv-uncommitted"
+          title="This file's change includes uncommitted edits"
+        >
+          uncommitted
+        </span>
+      ) : null}
       {changedSince ? (
         <span className="rv-chip rv-changed">changed since you viewed it</span>
       ) : null}
@@ -48,9 +57,11 @@ export function FileHeader({
             Viewed <kbd>v</kbd>
           </label>
         ) : null}
-        <a className="rv-ext" href={link} target="_blank" rel="noreferrer">
-          Open on {where} ↗
-        </a>
+        {where && link ? (
+          <a className="rv-ext" href={link} target="_blank" rel="noreferrer">
+            Open on {where} ↗
+          </a>
+        ) : null}
       </span>
     </header>
   );

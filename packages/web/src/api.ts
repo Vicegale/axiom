@@ -10,7 +10,13 @@ import type {
 } from "./lib/domain";
 import type { AskBody, ReviewQuestion } from "./review/ask/types";
 import type { PlanState, ReviewSettingsView } from "./review/plan/types";
-import type { ReviewData, ReviewViewName, ViewedMark } from "./review/types";
+import type {
+  AnyReviewData,
+  LocalRepo,
+  LocalSuggestion,
+  ReviewViewName,
+  ViewedMark,
+} from "./review/types";
 
 // ---- shapes returned by the server (packages/server/src/app.ts) ----------------------------
 
@@ -716,9 +722,21 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 const enc = encodeURIComponent;
 
 export const api = {
-  review: (id: string, view: ReviewViewName) =>
-    request<ReviewData>("GET", `/api/review/${enc(id)}?view=${view}`),
-  reviewHead: (id: string) => request<{ headSha: string }>("GET", `/api/review/${enc(id)}/head`),
+  review: (id: string, view: ReviewViewName, uncommitted = false) =>
+    request<AnyReviewData>(
+      "GET",
+      `/api/review/${enc(id)}?view=${view}${uncommitted ? "&uncommitted=1" : ""}`,
+    ),
+  /** `token` comes with local ids only; the page compares it with `pr.headToken`. */
+  reviewHead: (id: string, uncommitted = false) =>
+    request<{ headSha: string; token?: string }>(
+      "GET",
+      `/api/review/${enc(id)}/head${uncommitted ? "?uncommitted=1" : ""}`,
+    ),
+  localRepo: (path: string) =>
+    request<LocalRepo>("GET", `/api/review/local/repo?path=${enc(path)}`),
+  localSuggestions: () =>
+    request<{ repos: LocalSuggestion[] }>("GET", "/api/review/local/suggestions"),
   reviewViewed: (id: string) => request<ViewedMark[]>("GET", `/api/review/${enc(id)}/viewed`),
   setReviewViewed: (id: string, viewed: boolean, files: { path: string; contentKey: string }[]) =>
     request<ViewedMark[]>("PUT", `/api/review/${enc(id)}/viewed`, { viewed, files }),

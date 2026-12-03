@@ -18,6 +18,8 @@ export interface ViewSettings {
   groupBy: GroupBy;
   typeOrder: TypeOrder;
   hideViewed: boolean;
+  /** Local reviews: the head is a snapshot of the worktree with its uncommitted changes. */
+  uncommitted: boolean;
 }
 
 export const VIEW_DEFAULTS: ViewSettings = {
@@ -28,6 +30,7 @@ export const VIEW_DEFAULTS: ViewSettings = {
   groupBy: "type",
   typeOrder: "path",
   hideViewed: false,
+  uncommitted: false,
 };
 
 function readRaw(): Record<string, unknown> {
@@ -56,6 +59,7 @@ export function loadViewSettings(): ViewSettings {
     groupBy: pick(r.groupBy, ["type", "folder", "plan"], VIEW_DEFAULTS.groupBy),
     typeOrder: pick(r.typeOrder, ["path", "top", "bottom"], VIEW_DEFAULTS.typeOrder),
     hideViewed: bool(r.hideViewed, VIEW_DEFAULTS.hideViewed),
+    uncommitted: bool(r.uncommitted, VIEW_DEFAULTS.uncommitted),
   };
 }
 

@@ -20,6 +20,25 @@
 .rv-paste .btn { height: 2.25rem; }
 .rv-paste-error { min-height: 1.125rem; font-size: 0.8125rem; color: color-mix(in srgb, var(--st-error) var(--ink-mix), var(--text)); }
 
+/* Start page: the two modes and the local repo form (spec 10, Local reviews: Way in) */
+.rv-start-box { width: min(40rem, 100%); display: grid; gap: 1rem; }
+.rv-modes { display: inline-flex; justify-self: start; margin: 0; padding: 0.125rem; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel); }
+.rv-mode { position: relative; display: inline-flex; align-items: center; height: 1.75rem; padding: 0 0.875rem; border-radius: 0.1875rem; font-size: 0.8125rem; color: var(--text-2); cursor: pointer; }
+.rv-mode input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.rv-mode[data-on] { background: color-mix(in srgb, var(--focus) 16%, var(--raised)); color: var(--text); font-weight: 600; }
+.rv-mode:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
+.rv-local-repo { display: flex; gap: 0.625rem; align-items: baseline; flex-wrap: wrap; margin: 0; font-size: 0.8125rem; }
+.rv-local-repo span { font: 0.75rem var(--font-mono); color: var(--text-2); overflow-wrap: anywhere; }
+.rv-local-pickers { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto; gap: 0.5rem; align-items: end; }
+.rv-local-field { display: grid; gap: 0.25rem; min-width: 0; }
+.rv-local-field label { font-size: 0.75rem; font-weight: 600; color: var(--text-2); }
+.rv-local-field select {
+  width: 100%; min-width: 0; height: 2.25rem; padding: 0 0.5rem; border: 1px solid var(--control); border-radius: var(--radius);
+  background: var(--bg); color: var(--text); font: 0.8125rem var(--font-mono); text-overflow: ellipsis;
+}
+.rv-local-wait { min-height: 1.125rem; margin: 0; font-size: 0.8125rem; color: var(--text-3); }
+@media (max-width: 599px) { .rv-local-pickers { grid-template-columns: minmax(0, 1fr); } }
+
 /* Notices above the layout */
 .rv-notices { flex: none; }
 .rv-notices:empty { display: none; }
@@ -56,6 +75,15 @@
 .rv-files-toggle { flex: none; }
 .rv-add { color: color-mix(in srgb, var(--st-done) var(--ink-mix), var(--text)); }
 .rv-del { color: color-mix(in srgb, var(--st-error) var(--ink-mix), var(--text)); }
+
+/* Local header: branch, Compared with picker, worktree, head */
+.rv-meta-local span:first-child { font-family: inherit; }
+.rv-ref { font-family: var(--font-mono); }
+.rv-compare { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0.25rem 0.375rem; }
+.rv-base {
+  max-width: 16rem; height: 1.375rem; padding: 0 0.25rem; border: 1px solid var(--control); border-radius: 0.1875rem;
+  background: var(--bg); color: var(--text); font: 0.75rem var(--font-mono); text-overflow: ellipsis;
+}
 
 /* Two columns */
 .rv-layout {
@@ -120,6 +148,7 @@
 .rv-deleted { color: color-mix(in srgb, var(--st-error) var(--ink-mix), var(--text)); }
 .rv-renamed, .rv-copied { color: color-mix(in srgb, var(--st-review) var(--ink-mix), var(--text)); }
 .rv-changed { color: color-mix(in srgb, var(--st-hitl) var(--ink-mix), var(--text)); border-color: var(--st-hitl); }
+.rv-chip.rv-uncommitted { color: color-mix(in srgb, var(--st-hitl) var(--ink-mix), var(--text)); border-color: var(--st-hitl); }
 .rv-title .rv-chip { font-size: 0.6875rem; }
 .rv-file:focus-visible, .rv-gh-btn:focus-visible { outline-offset: -2px; }
 
