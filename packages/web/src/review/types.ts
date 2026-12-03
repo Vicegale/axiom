@@ -15,6 +15,8 @@ export interface ReviewFile {
   contentKey: string;
   role: FileKind;
   family: string;
+  /** Local reviews with the switch on: this file's change includes uncommitted edits. */
+  uncommitted?: boolean;
 }
 
 export interface ReviewPr {
@@ -39,7 +41,7 @@ export interface ReviewPr {
 
 export interface ReviewDiff {
   prId: string;
-  platform: "github" | "gitlab";
+  platform: "github" | "gitlab" | "local";
   headSha: string;
   baseSha: string;
   files: ReviewFile[];
@@ -55,6 +57,53 @@ export interface ReviewDiff {
 export interface ReviewData {
   pr: ReviewPr;
   diff: ReviewDiff;
+}
+
+/** A branch of a repo on this machine (packages/server/src/review/platform.ts, LocalDetails). */
+export interface LocalReviewPr {
+  /** The canonical id `local:<repo>:<branch>...<base>`. */
+  id: string;
+  platform: "local";
+  /** The repo's main worktree. */
+  repo: string;
+  repoName: string;
+  branch: string;
+  base: string;
+  defaultBase: string | null;
+  /** Where the branch is checked out now; null when nowhere. */
+  worktree: string | null;
+  /** The review's head: the snapshot with uncommitted changes on, else the branch tip. */
+  headSha: string;
+  tipSha: string;
+  baseSha: string;
+  /** What `GET {id}/head` answers as `token` while nothing has changed. */
+  headToken: string;
+  uncommitted: { available: boolean; on: boolean; hasChanges: boolean };
+}
+
+export interface LocalReviewData {
+  pr: LocalReviewPr;
+  diff: ReviewDiff;
+}
+
+/** What `GET /api/review/{id}` answers: a PR or MR, or a local branch. */
+export type AnyReviewData = ReviewData | LocalReviewData;
+
+export const isLocalData = (d: AnyReviewData): d is LocalReviewData => d.pr.platform === "local";
+
+/** `GET /api/review/local/repo?path=`. */
+export interface LocalRepo {
+  repo: string;
+  name: string;
+  defaultBase: string | null;
+  /** Newest commit first. */
+  branches: { name: string; tip: string; committedAt: string; worktree: string | null }[];
+}
+
+/** `GET /api/review/local/suggestions`. */
+export interface LocalSuggestion {
+  repo: string;
+  name: string;
 }
 
 export interface ViewedMark {

@@ -12,9 +12,14 @@ export type TextResult =
 const texts = new Map<string, Promise<TextResult>>();
 const marks = new Map<string, Promise<LineToken[][] | null>>();
 
-async function fetchText(id: string, path: string, sha: string): Promise<TextResult> {
+async function fetchText(
+  id: string,
+  path: string,
+  sha: string,
+  uncommitted: boolean,
+): Promise<TextResult> {
   const res = await fetch(
-    `/api/review/${encodeURIComponent(id)}/content?path=${encodeURIComponent(path)}&sha=${encodeURIComponent(sha)}`,
+    `/api/review/${encodeURIComponent(id)}/content?path=${encodeURIComponent(path)}&sha=${encodeURIComponent(sha)}${uncommitted ? "&uncommitted=1" : ""}`,
   );
   if (res.status === 404) return { kind: "missing" };
   if (res.status === 413) return { kind: "too-large" };
@@ -30,11 +35,16 @@ async function fetchText(id: string, path: string, sha: string): Promise<TextRes
 }
 
 /** The file's text at a commit. Successes are kept for the visit; a failure is retried next time. */
-export function loadText(id: string, path: string, sha: string): Promise<TextResult> {
+export function loadText(
+  id: string,
+  path: string,
+  sha: string,
+  uncommitted = false,
+): Promise<TextResult> {
   const key = `${sha}:${path}`;
   let p = texts.get(key);
   if (!p) {
-    p = fetchText(id, path, sha);
+    p = fetchText(id, path, sha, uncommitted);
     texts.set(key, p);
     p.catch(() => texts.delete(key));
   }
@@ -74,7 +84,13 @@ export interface FileText {
 }
 
 /** Loads a file's text (when `enabled`), then its tokens. */
-export function useFileText(id: string, path: string, sha: string, enabled: boolean): FileText {
+export function useFileText(
+  id: string,
+  path: string,
+  sha: string,
+  enabled: boolean,
+  uncommitted = false,
+): FileText {
   const [attempt, setAttempt] = useState(0);
   const [value, setValue] = useState<Omit<FileText, "retry">>({ state: "idle" });
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` re-runs the load (Retry).
@@ -82,7 +98,7 @@ export function useFileText(id: string, path: string, sha: string, enabled: bool
     if (!enabled) return;
     let live = true;
     setValue({ state: "loading" });
-    loadText(id, path, sha).then(
+    loadText(id, path, sha, uncommitted).then(
       (r) => {
         if (!live) return;
         if (r.kind !== "text") return setValue({ state: r.kind });
@@ -98,7 +114,7 @@ export function useFileText(id: string, path: string, sha: string, enabled: bool
     return () => {
       live = false;
     };
-  }, [id, path, sha, enabled, attempt]);
+  }, [id, path, sha, enabled, uncommitted, attempt]);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   return { ...value, retry };
 }

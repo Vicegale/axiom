@@ -731,3 +731,16 @@ describe("the layout", () => {
     expect(document.querySelector(".rv-layout")?.hasAttribute("data-closed")).toBe(false);
   });
 });
+
+describe("a PR's View menu", () => {
+  it("has no Include uncommitted changes, even when the setting was saved from a local review", async () => {
+    settings({ uncommitted: true });
+    start();
+    await screen.findByRole("link", { name: "Add the parser" });
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    expect(screen.queryByRole("checkbox", { name: /Include uncommitted changes/ })).toBeNull();
+    expect(vi.mocked(fetch).mock.calls.some((c) => String(c[0]).includes("uncommitted"))).toBe(
+      false,
+    );
+  });
+});

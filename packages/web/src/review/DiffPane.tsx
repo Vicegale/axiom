@@ -17,7 +17,7 @@ import {
   type ViewRow,
 } from "./diff";
 import { fileDeepLink } from "./lib/deepLink";
-import { type RemoteReviewTarget, reviewFilesUrl } from "./lib/review-id";
+import { type ReviewTarget, reviewFilesUrl } from "./lib/review-id";
 import type { ViewSettings } from "./lib/viewSettings";
 import { useFileText } from "./pane/content";
 import { DiffBody } from "./pane/DiffBody";
@@ -41,7 +41,7 @@ const lineCount = (n: number) =>
 
 export interface DiffPaneProps {
   file: ReviewFile;
-  target: RemoteReviewTarget;
+  target: ReviewTarget;
   /** The diff the page loaded: which commits the two sides of a patch are read from. */
   diff: Pick<ReviewDiff, "headSha" | "baseSha" | "effectiveBase">;
   settings: ViewSettings;
@@ -80,8 +80,14 @@ export function DiffPane({
   ask,
 }: DiffPaneProps) {
   const askLayer = useAskLayer(ask, file);
-  const [link, setLink] = useState(() => reviewFilesUrl(target));
+  const [link, setLink] = useState(() =>
+    target.platform === "local" ? null : reviewFilesUrl(target),
+  );
   useEffect(() => {
+    if (target.platform === "local") {
+      setLink(null);
+      return;
+    }
     let live = true;
     setLink(reviewFilesUrl(target));
     void fileDeepLink(target, file.path).then((u) => {
@@ -91,7 +97,8 @@ export function DiffPane({
       live = false;
     };
   }, [target, file.path]);
-  const where = target.platform === "github" ? "GitHub" : "GitLab";
+  const where =
+    target.platform === "github" ? "GitHub" : target.platform === "gitlab" ? "GitLab" : null;
 
   const hunks = useMemo(() => (file.patch ? parsePatch(file.patch) : []), [file.patch]);
   const changed = useMemo(() => countChangedLines(hunks), [hunks]);
@@ -102,12 +109,20 @@ export function DiffPane({
 
   const headSha = diff.headSha;
   const baseSha = diff.effectiveBase ?? diff.baseSha;
-  const head = useFileText(target.id, file.path, headSha, showDiff && file.status !== "deleted");
+  const uncommitted = target.platform === "local" && settings.uncommitted;
+  const head = useFileText(
+    target.id,
+    file.path,
+    headSha,
+    showDiff && file.status !== "deleted",
+    uncommitted,
+  );
   const base = useFileText(
     target.id,
     file.previousPath ?? file.path,
     baseSha,
     showDiff && removes && file.status !== "added",
+    uncommitted,
   );
 
   // A head file that is not the one the patch was cut from (the effective diff's new side is the
@@ -247,7 +262,9 @@ export function DiffPane({
         ? "Renamed with no content changes."
         : file.additions + file.deletions === 0 && file.status === "added"
           ? "An empty file."
-          : `${where} sent no diff for this file: it's binary, or too large to show here. See it on ${where}.`;
+          : where
+            ? `${where} sent no diff for this file: it's binary, or too large to show here. See it on ${where}.`
+            : "No diff for this file: it's binary, or too large to show here.";
   } else if (hunks.length === 0) {
     notice = "No content changes in this file.";
   } else if (big && !opened) {
