@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import type { ReviewTarget } from "../lib/review-id";
+import type { RemoteReviewTarget } from "../lib/review-id";
 import { AskBox } from "./AskBox";
 import { normalize, rememberedChoice, TOOL_LABEL } from "./choice";
 import { blobUrl, chipLabel, took } from "./links";
@@ -10,7 +10,7 @@ import type { QuestionsState } from "./useQuestions";
 const AnswerMarkdown = lazy(() => import("./AnswerMarkdown"));
 
 export interface ThreadContext {
-  target: ReviewTarget;
+  target: RemoteReviewTarget;
   /** The PR's head now: a thread asked at another head is stale. */
   headSha: string;
   /** Paths the PR changes: a citation of one opens it in the page. */

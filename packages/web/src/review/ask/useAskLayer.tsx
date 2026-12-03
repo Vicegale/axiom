@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import "../../styles/review-ask.css";
-import type { ReviewTarget } from "../lib/review-id";
+import type { RemoteReviewTarget } from "../lib/review-id";
 import type { ReviewFile } from "../types";
 import { AskBox } from "./AskBox";
 import { rememberedChoice } from "./choice";
@@ -12,7 +12,7 @@ import type { QuestionsState } from "./useQuestions";
 /** What the page gives a file's pane when AI is on. */
 export interface AskContext {
   state: QuestionsState;
-  target: ReviewTarget;
+  target: RemoteReviewTarget;
   headSha: string;
   /** Paths the PR changes. */
   changed: ReadonlySet<string>;

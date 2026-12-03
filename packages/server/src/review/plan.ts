@@ -3,6 +3,7 @@ import { AxiomError, type ReviewSettings, type ReviewTarget } from "@axiom/core"
 import { runReviewCall } from "./claude-call.js";
 import { type CheckedPlan, checkPlan, type PlanAdjustments, type PlanTopic } from "./plan-check.js";
 import { buildPlanPrompt, PLAN_SCHEMA, PLAN_SYSTEM_PROMPT } from "./plan-prompt.js";
+import { LOCAL_AI_NOT_YET } from "./platform.js";
 import type { ReviewCallQueue } from "./queue.js";
 import type { ReviewDiff, ReviewFile, ReviewService } from "./service.js";
 
@@ -154,6 +155,7 @@ export class ReviewPlans {
    */
   async start(t: ReviewTarget, force: boolean): Promise<PlanState> {
     if (!this.o.settings().ai) throw new AxiomError("conflict", "AI is off here");
+    if (t.platform === "local") throw new AxiomError("conflict", LOCAL_AI_NOT_YET);
     const running = this.jobs.get(t.id);
     if (running) return this.state(t);
 

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DiffPane, type DiffPaneProps } from "../DiffPane";
 import { ADDED, MULTI_HUNK, WHITESPACE_ONLY } from "../diff/fixtures";
-import { parseReviewTarget, type ReviewTarget } from "../lib/review-id";
+import { parseReviewTarget, type RemoteReviewTarget } from "../lib/review-id";
 import { useViewSettings, VIEW_DEFAULTS } from "../lib/viewSettings";
 import type { ReviewFile } from "../types";
 import { clearContentCache } from "./content";
@@ -12,8 +12,8 @@ import { ViewMenu } from "./ViewMenu";
 
 const HEAD = "a".repeat(40);
 const BASE = "b".repeat(40);
-const gh = parseReviewTarget("github:acme/web#42") as ReviewTarget;
-const gl = parseReviewTarget("gitlab:gitlab.com/acme/web!7") as ReviewTarget;
+const gh = parseReviewTarget("github:acme/web#42") as RemoteReviewTarget;
+const gl = parseReviewTarget("gitlab:gitlab.com/acme/web!7") as RemoteReviewTarget;
 
 /** A 60-line head file that agrees with MULTI_HUNK's new side. */
 function headText(): string {

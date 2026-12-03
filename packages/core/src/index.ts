@@ -41,8 +41,14 @@ export {
   permissionUpdateSchema,
   updatesToApply,
 } from "./permissions.js";
-export type { ReviewPlatformName, ReviewTarget } from "./review-id.js";
-export { parseReviewTarget, reviewFilesUrl, reviewWebUrl } from "./review-id.js";
+export type {
+  LocalReviewTarget,
+  RemotePlatformName,
+  RemoteReviewTarget,
+  ReviewPlatformName,
+  ReviewTarget,
+} from "./review-id.js";
+export { parseReviewTarget, reviewFilesUrl, reviewWebUrl, validBranchName } from "./review-id.js";
 export * as rules from "./rules.js";
 export * from "./rules.js";
 export * from "./schemas.js";

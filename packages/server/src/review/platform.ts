@@ -3,6 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ReviewTarget } from "@axiom/core";
 
+/** What the plan and question endpoints answer for a local id until the AI slice (plan L3) lands. */
+export const LOCAL_AI_NOT_YET = "Not yet available for local reviews.";
+
 /** Largest file text Axiom stores or serves (spec 10, Diff pane: File size). */
 export const MAX_CONTENT_CHARS = 1_000_000;
 
@@ -56,6 +59,44 @@ export interface PrDetails {
   mergeable: boolean | null;
 }
 
+/** The page's facts about a local review (spec 10, Local reviews). */
+export interface LocalDetails {
+  /** The canonical id `local:<repo>:<branch>...<base>`; a short id the page opened is replaced by it. */
+  id: string;
+  platform: "local";
+  /** The repo's main worktree. */
+  repo: string;
+  /** The repo's folder name. */
+  repoName: string;
+  branch: string;
+  base: string;
+  /** The repo's default branch, what the Compared with picker starts at. */
+  defaultBase: string | null;
+  /** Where the branch is checked out now; null when nowhere. */
+  worktree: string | null;
+  /** The review's head commit: the snapshot with uncommitted changes on, else the branch tip. */
+  headSha: string;
+  /** The branch's last commit. */
+  tipSha: string;
+  /** The base branch's tip. */
+  baseSha: string;
+  /**
+   * What `GET {id}/head` returns as `token` while nothing has changed: the tip, plus with
+   * uncommitted changes on a hash of the worktree's status. The 5 s check compares it.
+   */
+  headToken: string;
+  uncommitted: {
+    /** The branch is checked out in a worktree, so it can have uncommitted changes. */
+    available: boolean;
+    /** The head is a snapshot of that worktree. */
+    on: boolean;
+    /** The worktree differs from the tip (when `on`). */
+    hasChanges: boolean;
+  };
+}
+
+export type ReviewDetails = PrDetails | LocalDetails;
+
 export interface DiffFile {
   path: string;
   previousPath: string | null;
@@ -64,6 +105,8 @@ export interface DiffFile {
   deletions: number;
   /** Null when the platform sent none: binary, too large, or nothing to show. */
   patch: string | null;
+  /** Local reviews with uncommitted changes on: this file's change includes uncommitted edits. */
+  uncommitted?: boolean;
 }
 
 export interface FileDiff {
@@ -88,15 +131,15 @@ export function testMergeUnreadable(): EffectiveDiffResult {
   return { ok: false, reason: "the test merge couldn't be read", unreadable: true };
 }
 
-export interface ReviewPlatform {
+export interface ReviewPlatform<D extends ReviewDetails = PrDetails> {
   readonly target: ReviewTarget;
-  details(): Promise<PrDetails>;
+  details(): Promise<D>;
   /** The PR's head commit now (one call). */
   headSha(): Promise<string>;
   /** Files changed since the merge base, as the platform counts them. */
-  realDiff(details: PrDetails): Promise<FileDiff>;
+  realDiff(details: D): Promise<FileDiff>;
   /** The effective diff, from the platform's test merge; `{ok:false}` carries the reason it can't be had. */
-  effectiveDiff(details: PrDetails): Promise<EffectiveDiffResult>;
+  effectiveDiff(details: D): Promise<EffectiveDiffResult>;
   /** The file's text at `sha`; null when the file is not there. Rejects over {@link MAX_CONTENT_CHARS}. */
   fileText(path: string, sha: string): Promise<string | null>;
 }

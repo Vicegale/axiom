@@ -1,4 +1,4 @@
-import type { ReviewTarget } from "@axiom/core";
+import type { RemoteReviewTarget } from "@axiom/core";
 import type { ReviewFile } from "./service.js";
 
 /** Baton 9.2 limits for questions about lines. */
@@ -100,7 +100,7 @@ export interface HistoryTurn {
 }
 
 export interface QuestionPromptInput {
-  target: ReviewTarget;
+  target: RemoteReviewTarget;
   title: string;
   headBranch: string;
   baseBranch: string;

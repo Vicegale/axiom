@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve, sep } from "node:path";
-import type { ReviewTarget } from "@axiom/core";
+import type { RemoteReviewTarget } from "@axiom/core";
 
 /**
  * Checkouts for line questions (spec 10, Ask about lines; Baton 9.2): one blob-less partial bare
@@ -39,11 +39,11 @@ export interface RepoCheckoutsOptions {
   timeoutMs?: number;
   now?: () => Date;
   /** Test seam: the remote to clone from (default `https://<host>/<project>.git`). */
-  remoteUrl?: (t: ReviewTarget) => string;
+  remoteUrl?: (t: RemoteReviewTarget) => string;
 }
 
 /** A name for the repo that is safe as a folder name and cannot collide between hosts. */
-export function repoSlug(t: ReviewTarget): string {
+export function repoSlug(t: RemoteReviewTarget): string {
   return `${t.platform}-${t.host}-${t.project}`.replace(/[^A-Za-z0-9._-]+/g, "_");
 }
 
@@ -69,12 +69,12 @@ export class RepoCheckouts {
     return this.o.root;
   }
 
-  private remote(t: ReviewTarget): string {
+  private remote(t: RemoteReviewTarget): string {
     return this.o.remoteUrl ? this.o.remoteUrl(t) : `https://${t.host}/${t.project}.git`;
   }
 
   /** The environment of every git call: no prompts, no hooks, no symlinks, no LFS smudge, credentials from `gh` on GitHub. */
-  gitEnv(t?: ReviewTarget): NodeJS.ProcessEnv {
+  gitEnv(t?: RemoteReviewTarget): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = {};
     for (const [k, v] of Object.entries(process.env)) {
       if (k.startsWith("GIT_CONFIG_") || k === "GIT_ASKPASS" || k === "SSH_ASKPASS") continue;
@@ -106,7 +106,7 @@ export class RepoCheckouts {
   private run(
     args: string[],
     cwd: string,
-    t?: ReviewTarget,
+    t?: RemoteReviewTarget,
     extraEnv?: NodeJS.ProcessEnv,
   ): Promise<GitRun> {
     return new Promise((resolveRun, reject) => {
@@ -138,7 +138,7 @@ export class RepoCheckouts {
     });
   }
 
-  private async must(args: string[], cwd: string, t?: ReviewTarget): Promise<string> {
+  private async must(args: string[], cwd: string, t?: RemoteReviewTarget): Promise<string> {
     const r = await this.run(args, cwd, t);
     if (r.code !== 0) {
       throw new CheckoutError(
@@ -161,16 +161,16 @@ export class RepoCheckouts {
   }
 
   /** The folder a head's worktree lives in. */
-  worktreePath(t: ReviewTarget, headSha: string): string {
+  worktreePath(t: RemoteReviewTarget, headSha: string): string {
     return join(this.o.root, repoSlug(t), headSha.toLowerCase());
   }
 
-  private marker(t: ReviewTarget, headSha: string): string {
+  private marker(t: RemoteReviewTarget, headSha: string): string {
     return join(this.o.root, repoSlug(t), `.used-${headSha.toLowerCase()}`);
   }
 
   /** The worktree of `headSha`, cloning the repo and fetching the commit first when needed. */
-  ensure(t: ReviewTarget, headSha: string): Promise<string> {
+  ensure(t: RemoteReviewTarget, headSha: string): Promise<string> {
     const slug = repoSlug(t);
     return this.locked(slug, async () => {
       const sha = headSha.toLowerCase();
@@ -225,7 +225,7 @@ export class RepoCheckouts {
   }
 
   /** Depth 1 fetch of the commit by id; when the host refuses that, the PR's or MR's head ref. */
-  private async fetchHead(t: ReviewTarget, bare: string, sha: string): Promise<void> {
+  private async fetchHead(t: RemoteReviewTarget, bare: string, sha: string): Promise<void> {
     const base = ["fetch", "--depth", "1", "--filter=blob:none", "--no-tags", "origin"];
     const byId = await this.run([...base, sha], bare, t);
     if (byId.code === 0 && (await this.hasCommit(bare, sha))) return;
@@ -242,7 +242,7 @@ export class RepoCheckouts {
   }
 
   /** A failed clone on GitLab names the command that sets up git's credentials. */
-  private explain(t: ReviewTarget, e: unknown): Error {
+  private explain(t: RemoteReviewTarget, e: unknown): Error {
     const m = e instanceof Error ? e.message : String(e);
     if (t.platform === "gitlab" && /auth|credential|403|401|could not read|denied/i.test(m)) {
       return new CheckoutError(
@@ -252,7 +252,7 @@ export class RepoCheckouts {
     return e instanceof Error ? e : new CheckoutError(m);
   }
 
-  private touch(t: ReviewTarget, sha: string): void {
+  private touch(t: RemoteReviewTarget, sha: string): void {
     const m = this.marker(t, sha);
     const when = this.now();
     try {

@@ -1,7 +1,8 @@
-import { AxiomError, EFFORT_LEVELS, type ReviewSettings } from "@axiom/core";
+import { AxiomError, EFFORT_LEVELS, type ReviewSettings, type ReviewTarget } from "@axiom/core";
 import type { Context, Hono } from "hono";
 import { z } from "zod";
 import { COMPOSE_OPTIONS } from "../sending.js";
+import { MAX_PATHS } from "./local-api.js";
 import type { ReviewPlans } from "./plan.js";
 import { ReviewPlatformError } from "./platform.js";
 import type { ReviewQuestions } from "./questions.js";
@@ -34,6 +35,10 @@ export function askOptions() {
   };
 }
 
+const pathsBody = z.strictObject({
+  paths: z.array(z.string().min(1).max(4096)).max(MAX_PATHS),
+});
+
 const viewedBody = z.strictObject({
   viewed: z.boolean(),
   files: z
@@ -50,7 +55,17 @@ function error(code: string, message: string) {
   return { error: { code, message } };
 }
 
-/** `/api/review/*` (spec 10, API). Platform failures are 502 with the CLI's message. */
+/**
+ * `/api/review/*` (spec 10, API). Platform failures are 502 with the CLI's message.
+ *
+ * Local reviews (ADR 0010): the id may be a short form; every route resolves it first and works on
+ * the full one, so viewed marks, plans and questions are keyed by the full id. `GET {id}` answers
+ * `{pr, diff}` with the canonical id in `pr.id` and `diff.prId`: a page opened with a short id
+ * compares it with its own and `replaceState`s. `?uncommitted=1` (on `{id}`, `{id}/head` and
+ * `{id}/content`) adds the worktree's uncommitted changes. A path that is not a repo, or an unknown
+ * branch, is a 404 with a plain message. `{id}/head` answers `{headSha}` for PRs and MRs, and
+ * `{headSha: <tip>, token}` for local ids, where `token` is compared with `pr.headToken`.
+ */
 export function registerReviewRoutes(
   app: Hono,
   service: ReviewService,
@@ -59,10 +74,10 @@ export function registerReviewRoutes(
   questions: ReviewQuestions,
 ): void {
   const guarded =
-    (fn: (c: Context, id: string) => Promise<Response> | Response) => async (c: Context) => {
+    (fn: (c: Context, t: ReviewTarget) => Promise<Response> | Response) => async (c: Context) => {
       try {
-        const t = service.target(c.req.param("id") ?? "");
-        return await fn(c, t.id);
+        const t = await service.resolve(service.target(c.req.param("id") ?? ""));
+        return await fn(c, t);
       } catch (e) {
         if (e instanceof ReviewPlatformError) {
           if (e.kind === "too-large") return c.json(error("too-large", e.message), 413);
@@ -71,9 +86,44 @@ export function registerReviewRoutes(
         throw e;
       }
     };
-  const target = (id: string) => service.target(id);
+  const platformErrors = async (c: Context, fn: () => Promise<unknown>): Promise<Response> => {
+    try {
+      return c.json(await fn());
+    } catch (e) {
+      if (e instanceof ReviewPlatformError) return c.json(error("platform", e.message), 502);
+      throw e;
+    }
+  };
+  const uncommitted = (c: Context) => c.req.query("uncommitted") === "1";
 
-  // Before `/api/review/:id`, which would take "settings" for an id.
+  // Before `/api/review/:id`, which would take "settings" for an id (the local routes have two segments).
+  app.get("/api/review/local/repo", (c) => {
+    const path = c.req.query("path") ?? "";
+    if (!path) throw new AxiomError("validation", "path is required");
+    return platformErrors(c, () => service.localApi.repo(path));
+  });
+
+  app.get("/api/review/local/suggestions", (c) =>
+    platformErrors(c, async () => ({ repos: await service.localApi.suggestions() })),
+  );
+
+  app.post("/api/review/local/paths", async (c) => {
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      throw new AxiomError("validation", "request body must be valid JSON");
+    }
+    const r = pathsBody.safeParse(body);
+    if (!r.success) {
+      throw new AxiomError(
+        "validation",
+        r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "),
+      );
+    }
+    return platformErrors(c, async () => ({ paths: await service.localApi.paths(r.data.paths) }));
+  });
+
   app.get("/api/review/settings", (c) => {
     const s = settings();
     return c.json({ ai: s.ai, plan: s.plan, timeoutMs: s.timeoutMin * 60_000, ask: askOptions() });
@@ -81,28 +131,29 @@ export function registerReviewRoutes(
 
   app.get(
     "/api/review/:id",
-    guarded(async (c, id) => {
+    guarded(async (c, t) => {
       const view = c.req.query("view") ?? "effective";
       if (view !== "real" && view !== "effective") {
         throw new AxiomError("validation", "view must be real or effective");
       }
-      return c.json(await service.read(target(id), view));
+      if (t.platform === "local") return c.json(await service.readLocal(t, view, uncommitted(c)));
+      return c.json(await service.read(t, view));
     }),
   );
 
   app.get(
     "/api/review/:id/head",
-    guarded(async (c, id) => c.json({ headSha: await service.headSha(target(id)) })),
+    guarded(async (c, t) => c.json(await service.head(t, uncommitted(c)))),
   );
 
   app.get(
     "/api/review/:id/content",
-    guarded(async (c, id) => {
+    guarded(async (c, t) => {
       const path = c.req.query("path") ?? "";
       const sha = c.req.query("sha") ?? "";
       if (!path) throw new AxiomError("validation", "path is required");
       if (!SHA.test(sha)) throw new AxiomError("validation", "sha must be a commit id");
-      const text = await service.content(target(id), path, sha);
+      const text = await service.content(t, path, sha);
       if (text === null) return c.json(error("not-found", "no such file at that commit"), 404);
       return c.text(text, 200, { "content-type": "text/plain; charset=utf-8" });
     }),
@@ -110,12 +161,12 @@ export function registerReviewRoutes(
 
   app.get(
     "/api/review/:id/viewed",
-    guarded(async (c, id) => c.json(service.viewed(target(id).id))),
+    guarded(async (c, t) => c.json(service.viewed(t.id))),
   );
 
   app.put(
     "/api/review/:id/viewed",
-    guarded(async (c, id) => {
+    guarded(async (c, t) => {
       let body: unknown;
       try {
         body = await c.req.json();
@@ -129,32 +180,32 @@ export function registerReviewRoutes(
           r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "),
         );
       }
-      service.setViewed(target(id).id, r.data.viewed, r.data.files);
-      return c.json(service.viewed(target(id).id));
+      service.setViewed(t.id, r.data.viewed, r.data.files);
+      return c.json(service.viewed(t.id));
     }),
   );
 
   app.get(
     "/api/review/:id/plan",
-    guarded(async (c, id) => c.json(plans.state(target(id)))),
+    guarded(async (c, t) => c.json(plans.state(t))),
   );
 
   app.post(
     "/api/review/:id/plan",
-    guarded(async (c, id) => {
+    guarded(async (c, t) => {
       const force = c.req.query("force") === "true";
-      return c.json(await plans.start(target(id), force), 202);
+      return c.json(await plans.start(t, force), 202);
     }),
   );
 
   app.get(
     "/api/review/:id/questions",
-    guarded(async (c, id) => c.json(questions.list(target(id).id))),
+    guarded(async (c, t) => c.json(questions.list(t.id))),
   );
 
   app.post(
     "/api/review/:id/questions",
-    guarded(async (c, id) => {
+    guarded(async (c, t) => {
       let body: unknown;
       try {
         body = await c.req.json();
@@ -168,10 +219,7 @@ export function registerReviewRoutes(
           r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "),
         );
       }
-      return c.json(
-        await questions.ask(target(id), r.data as Parameters<ReviewQuestions["ask"]>[1]),
-        202,
-      );
+      return c.json(await questions.ask(t, r.data as Parameters<ReviewQuestions["ask"]>[1]), 202);
     }),
   );
 }

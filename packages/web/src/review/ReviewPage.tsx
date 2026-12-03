@@ -9,7 +9,7 @@ import { readStored, writeStored } from "../lib/storage";
 import type { AskContext } from "./ask/useAskLayer";
 import { useQuestions } from "./ask/useQuestions";
 import { DiffPane } from "./DiffPane";
-import { parseReviewTarget, type ReviewTarget } from "./lib/review-id";
+import { parseReviewTarget, type RemoteReviewTarget } from "./lib/review-id";
 import { useViewSettings } from "./lib/viewSettings";
 import { FileList } from "./list/FileList";
 import { isChanged, isViewed, listOrder, unviewed } from "./list/model";
@@ -39,10 +39,13 @@ export function ReviewPage({ id }: { id: string }) {
   }, [target, id, navigate]);
 
   if (!target || target.id !== id) return <NotAReview />;
+  // Local reviews are read by the server (L1) but the page for them is a later slice (L2).
+  if (target.platform === "local")
+    return <NotAReview message="Local reviews are not shown here yet." />;
   return <Review key={target.id} target={target} />;
 }
 
-function NotAReview() {
+function NotAReview({ message = "Not a PR or MR link." }: { message?: string }) {
   useShell();
   return (
     <div className="rv-app rv-start">
@@ -50,7 +53,7 @@ function NotAReview() {
       <ReviewBar />
       <main className="rv-start-main" id="main" tabIndex={-1} aria-label="Review">
         <p className="rv-paste-error" role="alert">
-          Not a PR or MR link.
+          {message}
         </p>
         <p>
           <Link href={hrefs.review}>Back to Review</Link>
@@ -60,7 +63,7 @@ function NotAReview() {
   );
 }
 
-function Review({ target }: { target: ReviewTarget }) {
+function Review({ target }: { target: RemoteReviewTarget }) {
   useShell();
   const [settings, setSettings] = useViewSettings();
   const load = useReviewData(target.id, settings.diffView);

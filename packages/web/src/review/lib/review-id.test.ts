@@ -27,8 +27,14 @@ describe("the browser's copy of the review id parser", () => {
     );
     expect(parseReviewTarget("https://example.com/")).toBeNull();
     expect(parseReviewTarget("hello")).toBeNull();
+    expect(parseReviewTarget("local:/home/me/app:feat...main")).toMatchObject({
+      platform: "local",
+      repo: "/home/me/app",
+      branch: "feat",
+      base: "main",
+    });
     const t = parseReviewTarget("github:cli/cli#1");
-    if (!t) throw new Error("no target");
+    if (!t || t.platform === "local") throw new Error("no target");
     expect(reviewWebUrl(t)).toBe("https://github.com/cli/cli/pull/1");
     expect(reviewFilesUrl(t)).toBe("https://github.com/cli/cli/pull/1/files");
   });
