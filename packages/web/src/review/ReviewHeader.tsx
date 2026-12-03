@@ -5,15 +5,15 @@ import type { ViewSettings } from "./lib/viewSettings";
 import { ViewMenu } from "./pane/ViewMenu";
 import type { ReviewData } from "./types";
 
-/** R4 puts the shortcuts panel behind this button. */
-function ShortcutsButton() {
+function ShortcutsButton({ onClick }: { onClick: () => void }) {
   return (
     <button
       type="button"
       className="btn ghost rv-help"
-      disabled
       aria-label="Keyboard shortcuts"
-      title="Keyboard shortcuts come with the viewed marks and keys"
+      aria-haspopup="dialog"
+      title="Keyboard shortcuts (?)"
+      onClick={onClick}
     >
       ?
     </button>
@@ -33,6 +33,7 @@ export function ReviewHeader({
   mode,
   modeLocked,
   onMode,
+  onShortcuts,
 }: {
   data: ReviewData;
   target: ReviewTarget;
@@ -43,6 +44,7 @@ export function ReviewHeader({
   mode: DiffMode;
   modeLocked: boolean;
   onMode: (mode: DiffMode) => void;
+  onShortcuts: () => void;
 }) {
   const { pr, diff } = data;
   const adds = diff.files.reduce((n, f) => n + f.additions, 0);
@@ -117,7 +119,7 @@ export function ReviewHeader({
         >
           Comment or approve on {where} ↗
         </a>
-        <ShortcutsButton />
+        <ShortcutsButton onClick={onShortcuts} />
       </div>
     </section>
   );

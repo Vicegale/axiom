@@ -10,12 +10,14 @@ import { DiffPane } from "./DiffPane";
 import { parseReviewTarget, type ReviewTarget } from "./lib/review-id";
 import { useViewSettings } from "./lib/viewSettings";
 import { FileList } from "./list/FileList";
-import { isViewed, listOrder } from "./list/model";
+import { isChanged, isViewed, listOrder, unviewed } from "./list/model";
 import { groupByPlan, planOrder } from "./list/plan";
+import { scrollToNextChange } from "./pane/changeBlocks";
 import { useDiffMode, useLayoutChoice } from "./pane/layout";
 import { usePlanView } from "./plan/usePlanView";
 import { ReviewBar } from "./ReviewBar";
 import { ReviewHeader } from "./ReviewHeader";
+import { ShortcutsDialog } from "./ShortcutsDialog";
 import { useNewCommits, useReviewData, useViewed } from "./useReviewData";
 import "../styles/review.css";
 
@@ -175,6 +177,53 @@ function Review({ target }: { target: ReviewTarget }) {
     );
   }, [files, shown.groupBy, shown.typeOrder, topics]);
 
+  // Keys (spec 10, Keyboard): j k ] v s ?. `[` is handled above; `Esc` closes the panel natively.
+  const [keys, setKeys] = useState(false);
+  const live = { files, order, selected, locked, mode, marks: viewed.marks };
+  const latest = useRef(live);
+  latest.current = live;
+  const toggleViewed = viewed.toggle;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+      const now = latest.current;
+      const files = now.files;
+      if (e.key === "?") {
+        e.preventDefault();
+        setKeys((k) => !k);
+        return;
+      }
+      if (!files || e.key.length !== 1 || !"jk]vs".includes(e.key)) return;
+      e.preventDefault();
+      const at = now.selected ? now.order.indexOf(now.selected.path) : -1;
+      if (e.key === "j" || e.key === "k") {
+        const to =
+          now.order[
+            at < 0 ? (e.key === "j" ? 0 : now.order.length - 1) : at + (e.key === "j" ? 1 : -1)
+          ];
+        if (to) select(to);
+      } else if (e.key === "]") {
+        if (diffRef.current) scrollToNextChange(diffRef.current);
+      } else if (e.key === "s") {
+        if (!now.locked) setLayout(now.mode === "split" ? "unified" : "split");
+      } else if (now.selected) {
+        const f = now.selected;
+        if (isViewed(f, now.marks)) return toggleViewed([f], false);
+        toggleViewed([f], true);
+        // Next unviewed file that is not a lock file, in display order, wrapping around.
+        const open = new Set(unviewed(files, now.marks).map((x) => x.path));
+        open.delete(f.path);
+        const n = now.order.length;
+        for (let i = 1; i < n; i++) {
+          const p = now.order[(Math.max(at, 0) + i) % n];
+          if (p && open.has(p)) return select(p);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [select, setLayout, toggleViewed]);
+
   const reload = () => {
     setProblem(null);
     setReloads((n) => n + 1);
@@ -237,6 +286,7 @@ function Review({ target }: { target: ReviewTarget }) {
           mode={mode}
           modeLocked={locked}
           onMode={setLayout}
+          onShortcuts={() => setKeys((k) => !k)}
         />
       ) : null}
       {!data ? (
@@ -289,6 +339,11 @@ function Review({ target }: { target: ReviewTarget }) {
                 mode={mode}
                 order={order}
                 onSelect={select}
+                changedSince={isChanged(selected, viewed.marks)}
+                viewed={{
+                  checked: isViewed(selected, viewed.marks),
+                  onChange: (c) => viewed.toggle([selected], c),
+                }}
               />
             ) : (
               <p className="empty">Choose a file.</p>
@@ -296,6 +351,7 @@ function Review({ target }: { target: ReviewTarget }) {
           </main>
         </div>
       )}
+      {keys ? <ShortcutsDialog onClose={() => setKeys(false)} /> : null}
     </div>
   );
 }
