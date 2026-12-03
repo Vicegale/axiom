@@ -1,6 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Router } from "wouter";
+import { memoryLocation } from "wouter/memory-location";
 import type { TopicDetailData } from "../api";
+import { resetLocalPaths } from "../lib/localReview";
 import { entry, thread, topic } from "../test/fakeApi";
 import { TopicDetail, type TopicDetailActions } from "./TopicDetail";
 
@@ -309,5 +312,133 @@ describe("TopicDetail T3 picker", () => {
   it("offers the Attach T3 thread button in the Threads section", () => {
     render(<TopicDetail now={NOW} topic={detail()} entries={[]} actions={actions()} />);
     expect(screen.getByRole("button", { name: "Attach T3 thread" })).toBeTruthy();
+  });
+
+  describe("links to local reviews", () => {
+    const here = (path: string, repo = path) => ({
+      path,
+      repo,
+      worktree: path,
+      linked: path !== repo,
+      branch: "feat",
+    });
+    const gone = (path: string) => ({
+      path,
+      repo: null,
+      worktree: null,
+      linked: false,
+      branch: null,
+    });
+    let asked: string[][];
+
+    beforeEach(() => {
+      resetLocalPaths();
+      asked = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string, init?: RequestInit) => {
+          if (url !== "/api/review/local/paths") return new Response("{}", { status: 404 });
+          const paths = (JSON.parse(String(init?.body)) as { paths: string[] }).paths;
+          asked.push(paths);
+          const known = new Map([
+            ["/home/u/proj", here("/home/u/proj")],
+            ["/home/u/wt/feat", here("/home/u/wt/feat", "/home/u/proj")],
+          ]);
+          return new Response(
+            JSON.stringify({ paths: paths.map((p) => known.get(p) ?? gone(p)) }),
+            { headers: { "content-type": "application/json" } },
+          );
+        }),
+      );
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    const links = [
+      { id: 1, kind: "repository", target: "/home/u/proj", label: null },
+      { id: 2, kind: "worktree", target: "/home/u/wt/feat", label: null },
+      { id: 3, kind: "worktree", target: "/srv/elsewhere/wt", label: null },
+      { id: 4, kind: "branch", target: "feat", label: null },
+      { id: 5, kind: "project", target: "/home/u/proj", label: null },
+    ];
+
+    it("turns repository, worktree, project and branch text into links, one request", async () => {
+      const loc = memoryLocation({ path: "/", record: true });
+      render(
+        <Router hook={loc.hook}>
+          <TopicDetail now={NOW} topic={detail({ links })} entries={[]} actions={actions()} />
+        </Router>,
+      );
+      // The text turns into a link once the server has answered.
+      await waitFor(() =>
+        expect(screen.getByText("/home/u/wt/feat").getAttribute("href")).not.toBeNull(),
+      );
+      const wt = screen.getByText("/home/u/wt/feat");
+      expect(wt.getAttribute("href")).toBe("/review/local%3A%2Fhome%2Fu%2Fwt%2Ffeat");
+      expect(wt.getAttribute("title")).toBe("/home/u/wt/feat");
+      const repos = screen.getAllByText("/home/u/proj");
+      expect(repos.map((r) => r.getAttribute("href"))).toEqual([
+        "/review/local%3A%2Fhome%2Fu%2Fproj",
+        "/review/local%3A%2Fhome%2Fu%2Fproj",
+      ]);
+      expect(screen.getByText("feat").getAttribute("href")).toBe(
+        "/review/local%3A%2Fhome%2Fu%2Fproj%3Afeat",
+      );
+      // Not on this machine: plain text, as before.
+      const away = screen.getByText("/srv/elsewhere/wt");
+      expect(away.getAttribute("href")).toBeNull();
+      expect(away.getAttribute("title")).toBe("/srv/elsewhere/wt");
+      // One batched request, each path once.
+      expect(asked).toEqual([["/home/u/proj", "/home/u/wt/feat", "/srv/elsewhere/wt"]]);
+      fireEvent.click(wt);
+      expect(loc.history?.at(-1)).toBe("/review/local%3A%2Fhome%2Fu%2Fwt%2Ffeat");
+    });
+
+    it("keeps a branch plain when the topic has no repo here, and asks nothing without paths", async () => {
+      const { rerender } = render(
+        <TopicDetail
+          now={NOW}
+          topic={detail({
+            links: [
+              { id: 1, kind: "repository", target: "/srv/elsewhere", label: null },
+              { id: 2, kind: "branch", target: "feat", label: null },
+            ],
+          })}
+          entries={[]}
+          actions={actions()}
+        />,
+      );
+      await waitFor(() => expect(asked).toHaveLength(1));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(screen.getByText("feat").getAttribute("href")).toBeNull();
+      expect(screen.getByText("/srv/elsewhere").getAttribute("href")).toBeNull();
+      rerender(
+        <TopicDetail
+          now={NOW}
+          topic={detail({ links: [{ id: 2, kind: "branch", target: "feat", label: null }] })}
+          entries={[]}
+          actions={actions()}
+        />,
+      );
+      expect(asked).toHaveLength(1);
+    });
+
+    it("links the target in a Watching chip too", async () => {
+      render(
+        <TopicDetail
+          now={NOW}
+          topic={detail({
+            links: [links[0] as (typeof links)[number]],
+            monitorTargets: [{ id: 6, linkId: 1, kind: "deploy-health", state: "confirmed" }],
+          })}
+          entries={[]}
+          actions={actions()}
+        />,
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByText("/home/u/proj", { selector: ".mchip-review" }).getAttribute("href"),
+        ).toBe("/review/local%3A%2Fhome%2Fu%2Fproj"),
+      );
+    });
   });
 });

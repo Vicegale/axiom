@@ -14,6 +14,7 @@ import { hrefs } from "../layouts/shared/routes";
 import type { TaskSize, TaskStatus, TopicStatus } from "../lib/domain";
 import { LINK_ORDER, PROVIDER_LABEL } from "../lib/domain";
 import { hrefOf, viewable } from "../lib/links";
+import { useLocalReviewHrefs } from "../lib/localReview";
 import { ago, fullStamp, idleDays, stamp } from "../lib/time";
 import { ArtifactsMenu } from "./ArtifactsMenu";
 import { type Density, History } from "./History";
@@ -72,6 +73,7 @@ export function TopicDetail({
 }: Props) {
   const at = now ?? new Date();
   const [picked, setPicked] = useState<{ key: string; n: number } | null>(null);
+  const reviews = useLocalReviewHrefs(t.links);
   const showTasks = tasks !== undefined && (tasks.length > 0 || !hideEmptyTasks);
   const attnStatus = t.status ?? (t.openThreadStatuses.includes("error") ? "error" : "hitl");
   return (
@@ -153,7 +155,7 @@ export function TopicDetail({
           <>
             <dt>Links</dt>
             <dd>
-              <Links links={t.links} slug={t.slug} />
+              <Links links={t.links} slug={t.slug} reviews={reviews} />
             </dd>
           </>
         ) : null}
@@ -164,6 +166,7 @@ export function TopicDetail({
               <Monitors
                 targets={t.monitorTargets}
                 links={t.links}
+                reviews={reviews}
                 onConfirm={actions.onConfirmMonitor}
               />
             </dd>
@@ -414,10 +417,26 @@ function ThreadOpen({ thread: th }: { thread: Thread }) {
   );
 }
 
-function LinkChip({ link: l, slug }: { link: LinkItem; slug: string }) {
+function LinkChip({
+  link: l,
+  slug,
+  review,
+}: {
+  link: LinkItem;
+  slug: string;
+  /** The route of the local review this repository, worktree or branch link opens, when it has one. */
+  review: string | undefined;
+}) {
   const href = hrefOf(l);
   const title = l.label ? `${l.label}: ${l.target}` : l.target;
   const text = l.label ?? l.target;
+  if (review) {
+    return (
+      <Link className="lchip review" href={review} title={title}>
+        {text}
+      </Link>
+    );
+  }
   if (viewable(l)) {
     // A real link: a plain click opens the viewer here, a modified click a new tab.
     return (
@@ -438,7 +457,15 @@ function LinkChip({ link: l, slug }: { link: LinkItem; slug: string }) {
 }
 
 /** One compact line per link kind present. */
-function Links({ links, slug }: { links: readonly LinkItem[]; slug: string }) {
+function Links({
+  links,
+  slug,
+  reviews,
+}: {
+  links: readonly LinkItem[];
+  slug: string;
+  reviews: ReadonlyMap<number, string>;
+}) {
   const kinds = [...LINK_ORDER];
   for (const l of links) if (!kinds.includes(l.kind)) kinds.push(l.kind);
   const artifacts = links.filter((l) => l.kind === "artifact");
@@ -452,7 +479,7 @@ function Links({ links, slug }: { links: readonly LinkItem[]; slug: string }) {
           <div className="lline" key={k}>
             <span className="lkind">{k}</span>
             {ls.map((l) => (
-              <LinkChip key={l.id} link={l} slug={slug} />
+              <LinkChip key={l.id} link={l} slug={slug} review={reviews.get(l.id)} />
             ))}
           </div>
         );
@@ -470,16 +497,20 @@ function Links({ links, slug }: { links: readonly LinkItem[]; slug: string }) {
 function Monitors({
   targets,
   links,
+  reviews,
   onConfirm,
 }: {
   targets: readonly MonitorTarget[];
   links: readonly LinkItem[];
+  reviews: ReadonlyMap<number, string>;
   onConfirm: (id: number) => void;
 }) {
   return (
     <div className="lline">
       {targets.map((m) => {
-        const target = links.find((l) => l.id === m.linkId)?.target ?? "no link";
+        const link = links.find((l) => l.id === m.linkId);
+        const target = link?.target ?? "no link";
+        const review = link ? reviews.get(link.id) : undefined;
         const suggested = m.state === "suggested";
         return (
           <span className="mchip-wrap" key={m.id}>
@@ -487,7 +518,14 @@ function Monitors({
               className={`lchip mchip ${m.state}`}
               title={`${m.kind} ${target} (${suggested ? "suggested, not yet confirmed" : m.state})`}
             >
-              {m.kind} {target}
+              {m.kind}{" "}
+              {review ? (
+                <Link className="mchip-review" href={review}>
+                  {target}
+                </Link>
+              ) : (
+                target
+              )}
               {suggested ? null : " ✓"}
             </span>
             {suggested ? (
