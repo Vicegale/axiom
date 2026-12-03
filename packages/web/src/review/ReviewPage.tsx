@@ -11,6 +11,7 @@ import { parseReviewTarget, type ReviewTarget } from "./lib/review-id";
 import { useViewSettings } from "./lib/viewSettings";
 import { FileList } from "./list/FileList";
 import { isViewed, listOrder } from "./list/model";
+import { useDiffMode, useLayoutChoice } from "./pane/layout";
 import { ReviewBar } from "./ReviewBar";
 import { ReviewHeader } from "./ReviewHeader";
 import { useNewCommits, useReviewData, useViewed } from "./useReviewData";
@@ -127,7 +128,26 @@ function Review({ target }: { target: ReviewTarget }) {
     (path: string) => `${reviewHref}?file=${encodeURIComponent(path)}`,
     [reviewHref],
   );
-  const diffRef = useRef<HTMLElement>(null);
+  const diffRef = useRef<HTMLElement | null>(null);
+  const [paneEl, setPaneEl] = useState<HTMLElement | null>(null);
+  const paneRef = useCallback((n: HTMLElement | null) => {
+    diffRef.current = n;
+    setPaneEl(n);
+  }, []);
+  const [layout, setLayout] = useLayoutChoice();
+  const { mode, locked } = useDiffMode(paneEl, layout, selected?.status);
+  // Previous / Next follow the list's order. By reading plan (R6) must feed its own order here.
+  const order = useMemo(
+    () =>
+      files
+        ? listOrder(
+            files,
+            settings.groupBy === "folder" ? "folder" : "type",
+            settings.typeOrder,
+          ).map((f) => f.path)
+        : [],
+    [files, settings.groupBy, settings.typeOrder],
+  );
   const select = useCallback(
     (path: string) => {
       navigate(hrefFor(path), { replace: true });
@@ -195,6 +215,11 @@ function Review({ target }: { target: ReviewTarget }) {
           target={target}
           filesOpen={!closed}
           onToggleFiles={() => setClosed(!closed)}
+          settings={settings}
+          onSettings={setSettings}
+          mode={mode}
+          modeLocked={locked}
+          onMode={setLayout}
         />
       ) : null}
       {!data ? (
@@ -235,9 +260,18 @@ function Review({ target }: { target: ReviewTarget }) {
               <Splitter pane={pane} axis="col" edge="end" label="Resize file list" />
             )}
           </aside>
-          <main className="rv-main" id="main" tabIndex={-1} ref={diffRef} aria-label="Diff">
+          <main className="rv-main" id="main" tabIndex={-1} ref={paneRef} aria-label="Diff">
             {selected ? (
-              <DiffPane file={selected} target={target} />
+              <DiffPane
+                key={selected.path}
+                file={selected}
+                target={target}
+                diff={data.diff}
+                settings={settings}
+                mode={mode}
+                order={order}
+                onSelect={select}
+              />
             ) : (
               <p className="empty">Choose a file.</p>
             )}

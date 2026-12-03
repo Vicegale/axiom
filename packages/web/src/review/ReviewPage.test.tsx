@@ -6,6 +6,7 @@ import { expectAccessible } from "../test/axe";
 import { FakeServer } from "../test/fakeApi";
 import { seedTracker } from "../test/seed";
 import { file } from "./list/fixtures";
+import { clearContentCache } from "./pane/content";
 import type { ReviewData, ReviewFile, ViewedMark } from "./types";
 
 const ID = "github:acme/web#42";
@@ -19,6 +20,7 @@ let puts: { viewed: boolean; files: { path: string; contentKey: string }[] }[];
 let failPut: string | null;
 let failLoad: string | null;
 let nativeFetch: typeof fetch;
+let contentAsked: string[];
 
 function data(files: ReviewFile[], over: Partial<ReviewData["diff"]> = {}): ReviewData {
   return {
@@ -50,6 +52,7 @@ function data(files: ReviewFile[], over: Partial<ReviewData["diff"]> = {}): Revi
       truncated: false,
       fetchedAt: "2026-12-03T10:00:00Z",
       view: "real",
+      effectiveBase: null,
       note: null,
       ...over,
     },
@@ -72,6 +75,7 @@ const FILES = () => [
 ];
 
 beforeEach(() => {
+  clearContentCache();
   window.localStorage.clear();
   document.title = "";
   server = new FakeServer();
@@ -82,6 +86,7 @@ beforeEach(() => {
   marks = [];
   head = "a".repeat(40);
   puts = [];
+  contentAsked = [];
   failPut = null;
   failLoad = null;
   vi.stubGlobal(
@@ -95,6 +100,11 @@ beforeEach(() => {
         });
       if (path === `/api/review/${URL_ID}`) {
         return failLoad ? json({ error: { message: failLoad } }, 502) : json(review);
+      }
+      if (path === `/api/review/${URL_ID}/content`) {
+        const q = new URLSearchParams(input.split("?")[1]);
+        contentAsked.push(`${q.get("sha")?.[0]}:${q.get("path")}`);
+        return new Response("", { status: 404 });
       }
       if (path === `/api/review/${URL_ID}/head`) return json({ headSha: head });
       if (path === `/api/review/${URL_ID}/viewed`) {
@@ -644,14 +654,14 @@ describe("selection", () => {
   });
 });
 
-describe("the diff pane placeholder", () => {
-  it("shows the header, the platform link and the raw patch", async () => {
+describe("the diff pane", () => {
+  it("shows the header, the platform link and the patch's rows", async () => {
     start(`/review/${URL_ID}?file=${encodeURIComponent("src/lexer.ts")}`);
     const pane = await screen.findByRole("region", { name: "Diff of src/lexer.ts" });
     expect(within(pane).getByRole("heading", { name: "src/lexer.ts" })).toBeTruthy();
     expect(pane.textContent).toContain("renamed");
     expect(pane.textContent).toContain("from src/old-lexer.ts");
-    expect(pane.querySelector("pre")?.textContent).toContain("@@ -1,1 +1,1 @@");
+    expect(pane.querySelector(".rv-frame")?.textContent).toContain("@@ -1,1 +1,1 @@");
     const open = within(pane).getByRole("link", { name: "Open on GitHub ↗" });
     expect(open.getAttribute("href")).toMatch(/^https:\/\/github\.com\/acme\/web\/pull\/42\/files/);
   });
@@ -660,7 +670,45 @@ describe("the diff pane placeholder", () => {
     start(`/review/${URL_ID}?file=README.md`);
     const pane = await screen.findByRole("region", { name: "Diff of README.md" });
     expect(pane.textContent).toContain("GitHub sent no diff for this file");
-    expect(pane.querySelector("pre")).toBeNull();
+    expect(pane.querySelector(".rv-frame")).toBeNull();
+  });
+
+  it("reads the base side at the diff's own base commit and the head at the PR's head", async () => {
+    review = data(FILES(), { view: "effective", effectiveBase: "c".repeat(40) });
+    start(`/review/${URL_ID}?file=${encodeURIComponent("src/lexer.ts")}`);
+    await screen.findByRole("region", { name: "Diff of src/lexer.ts" });
+    await waitFor(() => expect(contentAsked.length).toBe(2));
+    expect(contentAsked).toContain("a:src/lexer.ts");
+    expect(contentAsked).toContain("c:src/old-lexer.ts");
+  });
+
+  it("moves to the next file in the list's order and starts it with nothing open", async () => {
+    start(`/review/${URL_ID}?file=${encodeURIComponent("src/parser.ts")}`);
+    const pane = await screen.findByRole("region", { name: "Diff of src/parser.ts" });
+    fireEvent.click(within(pane).getByRole("button", { name: /Next file/ }));
+    await screen.findByRole("region", { name: /^Diff of / });
+    expect(screen.queryByRole("region", { name: "Diff of src/parser.ts" })).toBeNull();
+  });
+
+  it("has a working View menu in the header: the option count, Real, and a saved layout", async () => {
+    start(`/review/${URL_ID}?file=${encodeURIComponent("src/parser.ts")}`);
+    await screen.findByRole("region", { name: "Diff of src/parser.ts" });
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Hide whitespace changes/ }));
+    expect(screen.getByRole("button", { name: "View · 1" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Split" }));
+    expect(window.localStorage.getItem("axiom-review-layout")).toBe("split");
+    expect(document.querySelector(".rv-blocks")?.getAttribute("data-mode")).toBe("split");
+    expect(
+      JSON.parse(window.localStorage.getItem("axiom-review-view") ?? "{}").ignoreWhitespace,
+    ).toBe(true);
+  });
+
+  it("always draws added files unified, even with split saved", async () => {
+    window.localStorage.setItem("axiom-review-layout", "split");
+    start(`/review/${URL_ID}?file=${encodeURIComponent("db/migrations/001.sql")}`);
+    await screen.findByRole("region", { name: "Diff of db/migrations/001.sql" });
+    expect(document.querySelector(".rv-blocks")?.getAttribute("data-mode")).toBe("unified");
   });
 });
 

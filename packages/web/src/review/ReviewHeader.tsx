@@ -1,23 +1,9 @@
+import type { DiffMode } from "./diff";
 import { sizeLabel } from "./lib/deepLink";
 import { type ReviewTarget, reviewFilesUrl, reviewWebUrl } from "./lib/review-id";
+import type { ViewSettings } from "./lib/viewSettings";
+import { ViewMenu } from "./pane/ViewMenu";
 import type { ReviewData } from "./types";
-
-/**
- * R3 puts the View menu here (real or effective diff, split or unified, wrap, whitespace). Until
- * then the button is a placeholder so the header already has its final shape.
- */
-function ViewMenu() {
-  return (
-    <button
-      type="button"
-      className="btn ghost"
-      disabled
-      title="The View menu comes with the diff pane"
-    >
-      View
-    </button>
-  );
-}
 
 /** R4 puts the shortcuts panel behind this button. */
 function ShortcutsButton() {
@@ -42,11 +28,21 @@ export function ReviewHeader({
   target,
   filesOpen,
   onToggleFiles,
+  settings,
+  onSettings,
+  mode,
+  modeLocked,
+  onMode,
 }: {
   data: ReviewData;
   target: ReviewTarget;
   filesOpen: boolean;
   onToggleFiles: () => void;
+  settings: ViewSettings;
+  onSettings: (patch: Partial<ViewSettings>) => void;
+  mode: DiffMode;
+  modeLocked: boolean;
+  onMode: (mode: DiffMode) => void;
 }) {
   const { pr, diff } = data;
   const adds = diff.files.reduce((n, f) => n + f.additions, 0);
@@ -106,7 +102,13 @@ export function ReviewHeader({
         </div>
       </div>
       <div className="rv-head-actions">
-        <ViewMenu />
+        <ViewMenu
+          settings={settings}
+          onChange={onSettings}
+          mode={mode}
+          modeLocked={modeLocked}
+          onMode={onMode}
+        />
         <a
           className="btn rv-ext-btn"
           href={reviewFilesUrl(target)}
