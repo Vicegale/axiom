@@ -23,6 +23,7 @@ export type LangId =
   | "terraform"
   | "python"
   | "go"
+  | "rust"
   | "docker";
 
 const BY_EXT: Record<string, LangId> = {
@@ -67,6 +68,7 @@ const BY_EXT: Record<string, LangId> = {
   hcl: "terraform",
   py: "python",
   go: "go",
+  rs: "rust",
   dockerfile: "docker",
 };
 

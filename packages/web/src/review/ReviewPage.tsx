@@ -348,7 +348,7 @@ function Review({ target }: { target: ReviewTarget }) {
           <main className="rv-main" id="main" tabIndex={-1} ref={paneRef} aria-label="Diff">
             {selected ? (
               <DiffPane
-                key={selected.path}
+                key={`${selected.path}:${selected.contentKey}`}
                 file={selected}
                 target={target}
                 diff={data.diff}

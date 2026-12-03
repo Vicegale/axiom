@@ -1,14 +1,20 @@
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { type AskContext, useAskLayer } from "./ask/useAskLayer";
 import {
+  applyFolds,
   buildFileView,
   buildOutline,
   countChangedLines,
   type DiffMode,
+  expandPlan,
+  type FoldSpan,
   type Hunk,
+  type HunkView,
+  methodOfChanges,
   needsLoadDiff,
   parsePatch,
   type ViewBlock,
+  type ViewRow,
 } from "./diff";
 import { fileDeepLink } from "./lib/deepLink";
 import { type ReviewTarget, reviewFilesUrl } from "./lib/review-id";
@@ -16,6 +22,7 @@ import type { ViewSettings } from "./lib/viewSettings";
 import { useFileText } from "./pane/content";
 import { DiffBody } from "./pane/DiffBody";
 import { FileHeader } from "./pane/FileHeader";
+import { useFoldRanges } from "./pane/fold/useFoldRanges";
 import { langOf } from "./pane/langs";
 import type { ReviewDiff, ReviewFile } from "./types";
 
@@ -47,15 +54,14 @@ export interface DiffPaneProps {
   changedSince?: boolean;
   /** R4: the Viewed checkbox. */
   viewed?: { checked: boolean; onChange: (checked: boolean) => void };
-  /** R8: Fold methods / Unfold all. */
-  folding?: ReactNode;
   /** R7: questions about lines; absent when AI is off. */
   ask?: AskContext;
 }
 
 /**
  * The right pane: the sticky file header, the file's diff, and Previous / Next file (B8). The
- * page keys it by path, so choosing another file starts with every gap closed.
+ * page keys it by path and content, so choosing another file, or a changed one, starts with every
+ * gap closed, nothing folded and no line selected.
  *
  * Text loading: once a diff is on screen, the head file is fetched (and the base file when the
  * patch removes lines), so the after-last gap and full-file highlighting are there without a
@@ -71,7 +77,6 @@ export function DiffPane({
   onSelect,
   changedSince,
   viewed,
-  folding,
   ask,
 }: DiffPaneProps) {
   const askLayer = useAskLayer(ask, file);
@@ -115,12 +120,46 @@ export function DiffPane({
   const gapsGone = head.state === "too-large" || head.state === "missing" || headMismatch;
 
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
+  /** Gaps opened in part by Expand to method, counted from the gap as first laid out. */
+  const [partial, setPartial] = useState<ReadonlyMap<number, { top: number; bottom: number }>>(
+    new Map(),
+  );
+  const lang = langOf(file.path);
+  const ranges = useFoldRanges(headSha, file.path, headLines, lang);
+  const methods = useMemo(() => (ranges ?? []).filter((r) => r.kind === "method"), [ranges]);
+  const isNew = file.status === "added";
+  /** Folded bodies, by the line they open on. */
+  const [folded, setFolded] = useState<ReadonlySet<number>>(new Set());
+  const outlined = useRef(false);
+  // Outline new files: an added file opens with its methods folded and its classes open, once.
+  useEffect(() => {
+    if (!ranges || outlined.current) return;
+    outlined.current = true;
+    if (isNew && settings.outlineNewFiles) setFolded(new Set(methods.map((m) => m.open)));
+  }, [ranges, methods, isNew, settings.outlineNewFiles]);
+
   const view = useMemo(() => {
-    const outline = buildOutline(hunks, { headLines, expandedGaps: expanded });
+    const outline = buildOutline(hunks, {
+      headLines,
+      expandedGaps: expanded,
+      partialGaps: partial,
+    });
     const v = buildFileView(outline, { hideWhitespace: settings.ignoreWhitespace });
-    const blocks: ViewBlock[] = gapsGone ? v.blocks.filter((b) => b.type !== "gap") : v.blocks;
-    return { blocks, onlyWhitespace: v.onlyWhitespace };
-  }, [hunks, headLines, expanded, settings.ignoreWhitespace, gapsGone]);
+    const plain: ViewBlock[] = gapsGone ? v.blocks.filter((b) => b.type !== "gap") : v.blocks;
+    const spans: FoldSpan[] = (ranges ?? []).filter((r) => folded.has(r.open));
+    const blocks = spans.length > 0 ? applyFolds(plain, hunks, spans, { newFile: isNew }) : plain;
+    return { blocks, plain, onlyWhitespace: v.onlyWhitespace };
+  }, [
+    hunks,
+    headLines,
+    expanded,
+    partial,
+    settings.ignoreWhitespace,
+    gapsGone,
+    ranges,
+    folded,
+    isNew,
+  ]);
 
   // Gaps asked for before the file arrived: shown as loading, opened when the lines land.
   const pendingGaps = useMemo(
@@ -132,7 +171,69 @@ export function DiffPane({
     if (head.state === "error") head.retry();
   };
 
-  const noHighlight = langOf(file.path) === null;
+  const toggleFold = (open: number) =>
+    setFolded((s) => {
+      const n = new Set(s);
+      if (!n.delete(open)) n.add(open);
+      return n;
+    });
+  const byOpen = useMemo(() => {
+    const m = new Map<number, (typeof methods)[number] | NonNullable<typeof ranges>[number]>();
+    for (const r of ranges ?? []) if (!m.has(r.open)) m.set(r.open, r);
+    return m;
+  }, [ranges]);
+  const gutter = (row: ViewRow): ReactNode => {
+    const r = row.kind !== "del" && row.newNo !== undefined ? byOpen.get(row.newNo) : undefined;
+    if (!r) return null;
+    const isFolded = folded.has(r.open);
+    return (
+      <button
+        type="button"
+        className="rv-foldarrow"
+        aria-expanded={!isFolded}
+        aria-label={`${isFolded ? "Unfold" : "Fold"} ${r.name}`}
+        title={`${isFolded ? "Unfold" : "Fold"} ${r.name}`}
+        onClick={() => toggleFold(r.open)}
+      >
+        {isFolded ? "▸" : "▾"}
+      </button>
+    );
+  };
+
+  // Expand to method: for a frame whose changes all sit in one method that is not fully drawn.
+  const expandFor = useMemo(() => {
+    const out = new Map<HunkView, { name: string; run: () => void }>();
+    if (!headLines || methods.length === 0) return out;
+    for (const b of view.plain) {
+      if (b.type !== "hunk") continue;
+      const m = methodOfChanges(b, methods);
+      if (!m) continue;
+      const plan = expandPlan(view.plain, m);
+      if (plan.length === 0) continue;
+      out.set(b, {
+        name: m.name,
+        run: () => {
+          setExpanded((s) => {
+            const n = new Set(s);
+            for (const g of plan) if (g.all) n.add(g.index);
+            return n;
+          });
+          setPartial((p) => {
+            const n = new Map(p);
+            for (const g of plan) {
+              if (g.all) continue;
+              const was = n.get(g.index) ?? { top: 0, bottom: 0 };
+              n.set(g.index, { top: was.top + g.top, bottom: was.bottom + g.bottom });
+            }
+            return n;
+          });
+        },
+      });
+    }
+    return out;
+  }, [view.plain, methods, headLines]);
+
+  const noHighlight = lang === null;
   const at = order.indexOf(file.path);
   const prev = at > 0 ? order[at - 1] : undefined;
   const next = at >= 0 && at < order.length - 1 ? order[at + 1] : undefined;
@@ -170,6 +271,16 @@ export function DiffPane({
         base={base.tokens}
         pendingGaps={pendingGaps}
         onOpenGap={openGap}
+        gutter={gutter}
+        onUnfold={toggleFold}
+        headerAction={(frame) => {
+          const x = expandFor.get(frame);
+          return x ? (
+            <button type="button" className="rv-expand" onClick={x.run}>
+              {`↕ Expand to method ${x.name}`}
+            </button>
+          ) : null;
+        }}
         ask={askLayer}
       />
     );
@@ -199,7 +310,25 @@ export function DiffPane({
         link={link}
         changedSince={changedSince}
         viewed={viewed}
-        folding={folding}
+        folding={
+          showDiff && methods.length > 0 ? (
+            <>
+              <button
+                type="button"
+                className="btn sm ghost"
+                title="Fold the body of every method and function; classes stay open"
+                onClick={() => setFolded(new Set(methods.map((m) => m.open)))}
+              >
+                Fold methods
+              </button>
+              {folded.size > 0 ? (
+                <button type="button" className="btn sm ghost" onClick={() => setFolded(new Set())}>
+                  Unfold all
+                </button>
+              ) : null}
+            </>
+          ) : null
+        }
       />
       {notes.map((n) => (
         <p key={n} className="rv-note">

@@ -1,8 +1,9 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
 import { Mermaid } from "../../components/doc/Mermaid";
+import { Modal } from "../../components/Modal";
 
 const readTheme = (): "dark" | "light" =>
   document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
@@ -22,12 +23,15 @@ const FRAME_PX = 480;
 
 /**
  * A diagram in a frame (Baton 9.1): shrunk to fit the width (never wider than the frame) and at
- * most 480px tall until "Show the whole diagram" is pressed.
+ * most 480px tall until "Show the whole diagram" is pressed. Expand opens it full size in a native
+ * dialog that Esc closes.
  */
 function DiagramFrame({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [tall, setTall] = useState(false);
   const [whole, setWhole] = useState(false);
+  const [big, setBig] = useState(false);
+  const title = useId();
   useEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -48,10 +52,28 @@ function DiagramFrame({ children }: { children: ReactNode }) {
       >
         {children}
       </div>
-      {tall ? (
-        <button type="button" className="btn sm ghost" onClick={() => setWhole((w) => !w)}>
-          {whole ? "Show less of the diagram" : "Show the whole diagram"}
+      <div className="rv-diagram-tools">
+        {tall ? (
+          <button type="button" className="btn sm ghost" onClick={() => setWhole((w) => !w)}>
+            {whole ? "Show less of the diagram" : "Show the whole diagram"}
+          </button>
+        ) : null}
+        <button type="button" className="btn sm ghost" onClick={() => setBig(true)}>
+          Expand
         </button>
+      </div>
+      {big ? (
+        <Modal className="rv-diagram-modal" labelledBy={title} onClose={() => setBig(false)}>
+          <div className="picker-top">
+            <h2 className="picker-h" id={title}>
+              Diagram
+            </h2>
+            <button type="button" className="btn sm ghost" onClick={() => setBig(false)}>
+              Close <kbd>Esc</kbd>
+            </button>
+          </div>
+          <div className="rv-diagram-full">{children}</div>
+        </Modal>
       ) : null}
     </div>
   );

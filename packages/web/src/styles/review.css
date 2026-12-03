@@ -220,3 +220,23 @@ td.rv-empty { background: var(--raised); }
 .rv-keys-list div { display: grid; grid-template-columns: 3rem minmax(0, 1fr); align-items: baseline; gap: 0.5rem; }
 .rv-keys-list dt, .rv-keys-list dd { margin: 0; }
 .rv-keys kbd { font: 0.75rem var(--font-mono); padding: 0 0.375rem; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 0.1875rem; color: var(--text-2); }
+
+/* Folding (R8): the arrow in the head number cell, the folded row, Expand to method */
+.rv-foldarrow {
+  position: absolute; left: 0; top: 0; width: 1rem; height: 100%; display: grid; place-items: center; padding: 0; border: 0;
+  background: transparent; color: var(--text-3); font: inherit; font-size: 0.75rem; line-height: 1; cursor: pointer; opacity: 0.75;
+}
+.rv-r:hover .rv-foldarrow, .rv-foldarrow:focus-visible, .rv-foldarrow[aria-expanded="false"] { opacity: 1; }
+.rv-foldarrow:hover { color: var(--text); }
+.rv-foldrow > td { padding: 0; background: var(--raised); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.rv-foldbtn {
+  position: sticky; left: 0; display: block; width: 100%; min-height: 1.5rem; padding: 0 0.625rem 0 calc(var(--nw) + 1.75rem);
+  border: 0; background: transparent; color: var(--text-2); font: inherit; text-align: left; cursor: pointer;
+}
+.rv-foldbtn:hover { color: var(--text); background: color-mix(in srgb, var(--focus) 10%, transparent); }
+.rv-blocks[data-mode="split"] .rv-foldbtn { padding-left: 0.625rem; }
+.rv-expand {
+  flex: none; margin-left: auto; padding: 0 0.5rem; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel);
+  color: var(--text-2); font: inherit; line-height: 1.25rem; cursor: pointer;
+}
+.rv-expand:hover { color: var(--text); border-color: var(--text-3); background: var(--bg); }

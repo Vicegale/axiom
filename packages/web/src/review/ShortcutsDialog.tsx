@@ -7,6 +7,14 @@ export const SHORTCUTS: readonly (readonly [string, string])[] = [
   ["]", "Next change in this file"],
   ["v", "Mark viewed and open the next unviewed file; again to unmark"],
   ["s", "Switch split and unified"],
+  [
+    "Tab",
+    "Move into the diff: the chat-bubble button of a line (then ↑ ↓ Home End move between lines)",
+  ],
+  [
+    "Enter",
+    "On a line's chat-bubble button: ask about that line; Shift+Enter extends the selection",
+  ],
   ["[", "Show or hide the file list"],
   ["?", "Show or hide this list"],
   ["Esc", "Close this list"],

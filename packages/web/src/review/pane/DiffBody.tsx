@@ -1,9 +1,18 @@
-import { type CSSProperties, Fragment, type ReactNode } from "react";
-import { isSelected } from "../ask/selection";
+import {
+  type CSSProperties,
+  Fragment,
+  type KeyboardEvent,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+} from "react";
+import { isSelected, type Selection } from "../ask/selection";
 import type { AskSide } from "../ask/types";
 import type { AskLayer } from "../ask/useAskLayer";
 import {
   type DiffMode,
+  type FoldMark,
+  type HunkView,
   type LineToken,
   mergeTokens,
   type Range,
@@ -66,13 +75,18 @@ function Code({
   );
 }
 
-/** The chat-bubble button at a line's right edge (R7). Hidden until the row is hovered. */
+/**
+ * The chat-bubble button at a line's right edge (R7). Hidden until the row is hovered or focused.
+ * Every button is out of the tab order; DiffBody keeps exactly one of them tabbable and moves
+ * between them with the arrow keys (a roving tabindex), so the diff is one tab stop, not one per line.
+ */
 function AskButton({ ask, side, no }: { ask: AskLayer; side: AskSide; no: number | undefined }) {
   if (no === undefined) return null;
   return (
     <button
       type="button"
       className="rv-askbtn"
+      data-key={`${side}:${no}`}
       tabIndex={-1}
       aria-label={`Ask about line ${no}${side === "old" ? " (before the change)" : ""}`}
       aria-pressed={isSelected(ask.selection, side, no)}
@@ -91,6 +105,33 @@ function AskButton({ ask, side, no }: { ask: AskLayer; side: AskSide; no: number
         <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" />
       </svg>
     </button>
+  );
+}
+
+const ASK = ".rv-askbtn";
+
+/** Make `key`'s button (else the first) the one tab stop among the ask buttons under `root`. */
+function rove(root: HTMLElement | null, key: string | null): HTMLButtonElement[] {
+  const buttons = root ? [...root.querySelectorAll<HTMLButtonElement>(ASK)] : [];
+  const stop = buttons.find((b) => b.dataset.key === key) ?? buttons[0];
+  for (const b of buttons) b.tabIndex = b === stop ? 0 : -1;
+  return buttons;
+}
+
+const plural = (n: number, one: string, many: string) =>
+  `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+/** The row a folded range leaves behind: click it to unfold. */
+function FoldRow({ mark, onUnfold }: { mark: FoldMark; onUnfold: (open: number) => void }) {
+  return (
+    <tr className="rv-foldrow">
+      <td colSpan={4}>
+        <button type="button" className="rv-foldbtn" onClick={() => onUnfold(mark.open)}>
+          {`⋯ ${plural(mark.lines, "line", "lines")} folded · ${mark.name}`}
+          {mark.changed ? ` · ${plural(mark.changed, "changed line", "changed lines")} inside` : ""}
+        </button>
+      </td>
+    </tr>
   );
 }
 
@@ -149,6 +190,10 @@ export interface DiffBodyProps {
   onOpenGap: (index: number) => void;
   /** R8: the fold arrow in a head line-number cell. */
   gutter?: (row: ViewRow) => ReactNode;
+  /** R8: a folded row was clicked. */
+  onUnfold?: (open: number) => void;
+  /** R8: a control at the end of a frame's header (Expand to method), for the frame as it was before folding. */
+  headerAction?: (frame: HunkView) => ReactNode;
   /** R7: line selection, the draft ask box and the threads. Absent when AI is off. */
   ask?: AskLayer;
 }
@@ -163,8 +208,56 @@ export function DiffBody({
   pendingGaps,
   onOpenGap,
   gutter,
+  onUnfold,
+  headerAction,
   ask,
 }: DiffBodyProps) {
+  const root = useRef<HTMLDivElement>(null);
+  const stop = useRef<string | null>(null);
+  const was = useRef<Selection | null>(null);
+  const selection = ask?.selection ?? null;
+  // One tab stop among the ask buttons, kept after every render; and when an ask box closes
+  // while it held focus, focus goes back to the line it was asked about.
+  useLayoutEffect(() => {
+    const buttons = rove(root.current, stop.current);
+    const before = was.current;
+    was.current = selection;
+    if (before && !selection && document.activeElement === document.body) {
+      const back = buttons.find((b) => b.dataset.key === `${before.side}:${before.start}`);
+      back?.focus();
+    }
+  });
+  const onAskKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const t = e.target;
+    if (
+      !(t instanceof HTMLButtonElement) ||
+      !t.matches(ASK) ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey
+    ) {
+      return;
+    }
+    const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
+    if (!keys.includes(e.key)) return;
+    const buttons = rove(root.current, stop.current);
+    const at = buttons.indexOf(t);
+    const to =
+      e.key === "Home"
+        ? 0
+        : e.key === "End"
+          ? buttons.length - 1
+          : Math.min(buttons.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)));
+    e.preventDefault();
+    buttons[to]?.focus();
+  };
+  const onAskFocus = (e: React.FocusEvent<HTMLDivElement>) => {
+    const t = e.target;
+    if (t instanceof HTMLButtonElement && t.matches(ASK)) {
+      stop.current = t.dataset.key ?? null;
+      rove(root.current, stop.current);
+    }
+  };
   let top = 0;
   for (const b of blocks) {
     top =
@@ -189,7 +282,7 @@ export function DiffBody({
       </tr>
     ) : null;
   const unifiedSide = (r: ViewRow): AskSide => (r.kind === "del" ? "old" : "new");
-  const unified = (r: ViewRow, i: number) => (
+  const unified = (b: HunkView) => (r: ViewRow, i: number) => (
     <Fragment key={i}>
       <tr
         className={`rv-r rk-${r.kind}`}
@@ -220,12 +313,18 @@ export function DiffBody({
         </td>
       </tr>
       {askRow(`a${i}`, under.get(r))}
+      {r.kind !== "del" && r.newNo !== undefined && b.folds?.get(r.newNo) && onUnfold ? (
+        <FoldRow mark={b.folds.get(r.newNo) as FoldMark} onUnfold={onUnfold} />
+      ) : null}
     </Fragment>
   );
   const half = (r: ViewRow | undefined, side: "old" | "new") =>
     r ? (
       <>
-        <td className={`rv-no rk-${r.kind}`}>{side === "old" ? r.oldNo : r.newNo}</td>
+        <td className={`rv-no rk-${r.kind}`}>
+          {side === "new" ? gutter?.(r) : null}
+          {side === "old" ? r.oldNo : r.newNo}
+        </td>
         <td
           className={`rv-code rk-${r.kind}`}
           data-sel={
@@ -244,20 +343,29 @@ export function DiffBody({
         <td className="rv-code rv-empty" />
       </>
     );
-  const split = (r: SplitRow, i: number) => (
+  const split = (b: HunkView) => (r: SplitRow, i: number) => (
     <Fragment key={i}>
       <tr className="rv-r">
         {half(r.left, "old")}
         {half(r.right, "new")}
       </tr>
       {askRow(`a${i}`, under.get(r))}
+      {r.right && r.right.kind !== "del" && r.right.newNo !== undefined && onUnfold ? (
+        b.folds?.get(r.right.newNo) ? (
+          <FoldRow mark={b.folds.get(r.right.newNo) as FoldMark} onUnfold={onUnfold} />
+        ) : null
+      ) : null}
     </Fragment>
   );
 
   return (
     <>
       {above.length > 0 ? <div className="rv-ask-above">{above}</div> : null}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: arrow keys move between the ask buttons inside */}
       <div
+        ref={root}
+        onKeyDown={onAskKey}
+        onFocus={onAskFocus}
         className="rv-blocks"
         data-mode={mode}
         data-wrap={wrap || mode === "split" ? "" : undefined}
@@ -297,9 +405,10 @@ export function DiffBody({
                     <span className="rv-hs">{h.section}</span>
                   </>
                 ) : null}
+                {headerAction?.(b.source ?? b)}
               </div>
               <table className="rv-table">
-                <tbody>{mode === "split" ? b.split.map(split) : b.rows.map(unified)}</tbody>
+                <tbody>{mode === "split" ? b.split.map(split(b)) : b.rows.map(unified(b))}</tbody>
               </table>
             </section>
           );
