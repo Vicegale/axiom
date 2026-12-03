@@ -37,3 +37,8 @@ Working definitions. They change as the spec settles; `docs/spec/` wins where th
 | Provider | A source of threads Axiom watches: Claude Code directly or the T3 service (Codex later). See `docs/spec/04-agent-connectors.md`. |
 | Connector | How Axiom talks to an external agent (a service API or a CLI such as Claude Code or Codex). Third-party connectors like Slack come from the harness. |
 | Work log | The current Markdown system in GPT Command Center (`docs/work/`) that Axiom will replace. |
+| Review | The page that reads one GitHub PR or GitLab MR (spec 10): files by kind, the diff, viewed ticks, an optional reading plan and line questions. Taken from Baton's review flow; read-only on both platforms and separate from the tracker. |
+| Platform | Where a reviewed PR lives: GitHub (read through `gh`) or GitLab (read through `glab`). Not a provider: providers are sources of threads. See ADR 0007. |
+| Effective diff | What merging a PR would change: the platform's test merge compared with the target commit it was made on, so commits the target already has drop out. The real diff is everything since the merge base. |
+| Reading plan | An AI grouping of a PR's files into topics in reading order, made only when asked, one per PR head. |
+| Viewed tick | The owner's mark that a file in a review has been read, tied to the file's content key so a push that changes the file clears it. Kept in Axiom only, never sent to the platform. |
