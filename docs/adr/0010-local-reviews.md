@@ -18,11 +18,11 @@ A third `ReviewPlatform`, `LocalPlatform`, runs `git` with `execFile` (no shell)
 | Default base | `git symbolic-ref --short refs/remotes/origin/HEAD` (strip `origin/`), else `main`, else `master`, else the current branch of the main worktree |
 | Branches | `git for-each-ref --sort=-committerdate --format=… refs/heads`, joined with `git worktree list --porcelain` (`branch refs/heads/…` → worktree path) |
 | Real diff | `git merge-base <base> <head>`, then `git diff --no-color --find-renames -z --raw --numstat` and `git diff -U3 --no-color --find-renames <mb> <head>`, split into per-file patches; binary files have no patch |
-| Effective diff | `git merge-tree --write-tree --messages=false <base> <head>`: exit 0 → the tree, compared with `<base>`'s tip; exit 1 → the conflicts reason |
+| Effective diff | `git merge-tree --write-tree --no-messages <base> <head>`: exit 0 → the tree, compared with `<base>`'s tip; exit 1 → the conflicts reason |
 | File text | `git cat-file blob <sha>:<path>` (size checked first with `cat-file -s`) |
-| Head check | `git rev-parse refs/heads/<branch>`; with uncommitted on, plus `git status --porcelain=v2 -z --untracked-files=all` of the worktree, hashed |
+| Head check | `git rev-parse refs/heads/<branch>`; with uncommitted on, plus `git status --porcelain=v2 -z --untracked-files=all` of the worktree, hashed together with the size and mtime of each path it lists (status alone does not move when an already-modified file is edited again) |
 
-**Uncommitted changes as a snapshot commit.** With the switch on and the branch checked out, Axiom builds a commit of the worktree without touching the owner's index or files: `GIT_INDEX_FILE=<Axiom temp file> git read-tree <branch tip>`, `git add -A` (honours `.gitignore`), `git write-tree`, `git commit-tree <tree> -p <tip> -m "Axiom snapshot"`. The commit is a dangling object in the repo's object store (like `git stash create`), never referenced, so `git gc` removes it later. That sha is the review's head: the diffs, file text, content keys, plan and question copy all work as for a commit. A snapshot is rebuilt only on a page load, not by the 5 s check.
+**Uncommitted changes as a snapshot commit.** With the switch on and the branch checked out, Axiom builds a commit of the worktree without touching the owner's index or files: `GIT_INDEX_FILE=<Axiom temp file> git read-tree <branch tip>`, `git add -A` (honours `.gitignore`), `git write-tree`, `git commit-tree <tree> -p <tip> -m "Axiom snapshot"`. The commit is a dangling object in the repo's object store (like `git stash create`), never referenced, so `git gc` removes it later. That sha is the review's head: the diffs, file text, content keys, plan and question copy all work as for a commit. A snapshot is rebuilt only on a page load, not by the 5 s check. The commit is dated like the tip and has a fixed author, so the same worktree gives the same sha again (a plan per head survives a reload); a worktree identical to the tip gets no commit, and its head is the tip.
 
 **Question copies.** `git archive <sha> | tar -x` into `<db dir>/review/repos/local/<repo hash>/<sha>/` (inside the T3 project of 10 Open question 5), pruned after 2 days unused like checkouts. Claude Code uses the owner's worktree itself when the review shows uncommitted changes (Read, Grep, Glob only), otherwise the copy; T3 always the copy, so its clean-check never resets the owner's files.
 
@@ -34,6 +34,9 @@ A third `ReviewPlatform`, `LocalPlatform`, runs `git` with `execFile` (no shell)
 
 ## Consequences
 
+- `git merge-tree --write-tree` also writes (dangling) tree objects into the repo's object store, like the snapshot commit; nothing refers to them.
+- A base branch with no local copy falls back to `origin/<name>` (a clone that only fetched `origin/main`).
+- Built in slice L1: the endpoints and shapes are in `packages/server/src/review/routes.ts` (comment above `registerReviewRoutes`). `GET {id}` answers `{pr, diff}` where `pr` is a `LocalDetails` (`platform: "local"`) with the canonical id; `GET {id}/head` answers `{headSha: <tip>, token}` for local ids, `token` being compared with `pr.headToken`.
 - Axiom writes dangling objects into the repo's object store when the switch is on. Nothing refers to them; `git gc` prunes them (default 2 weeks).
 - Paths containing `:` cannot be used in ids (the id splits on the last `:`).
 - Local diffs are not cached in SQLite; a moved or deleted repo just fails to load ("Not a git repo on this machine.").

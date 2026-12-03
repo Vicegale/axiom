@@ -1,9 +1,16 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { AxiomError, EFFORT_LEVELS, type ReviewSettings, type ReviewTarget } from "@axiom/core";
+import {
+  AxiomError,
+  EFFORT_LEVELS,
+  type RemoteReviewTarget,
+  type ReviewSettings,
+  type ReviewTarget,
+} from "@axiom/core";
 import type { T3Project } from "../providers/t3/reader.js";
 import type { RepoCheckouts } from "./checkouts.js";
 import { runReviewCall } from "./claude-call.js";
+import { LOCAL_AI_NOT_YET } from "./platform.js";
 import { type Citation, checkAnswer } from "./question-check.js";
 import {
   ANSWER_SCHEMA,
@@ -265,6 +272,7 @@ export class ReviewQuestions {
    */
   async ask(t: ReviewTarget, input: AskInput): Promise<Question> {
     if (!this.o.settings().ai) throw new AxiomError("conflict", "AI is off here");
+    if (t.platform === "local") throw new AxiomError("conflict", LOCAL_AI_NOT_YET);
     const question = input.question.trim();
     if (!question) throw new AxiomError("validation", "question is required");
     if (question.length > MAX_QUESTION_CHARS) {
@@ -402,7 +410,7 @@ export class ReviewQuestions {
   }
 
   private async run(
-    t: ReviewTarget,
+    t: RemoteReviewTarget,
     id: string,
     threadId: string,
     head: string,

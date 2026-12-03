@@ -5,16 +5,23 @@ import {
   type FileKind,
   familyLabel,
   familyOrder,
+  type LocalReviewTarget,
   parseReviewTarget,
+  type RemoteReviewTarget,
+  type ReviewPlatformName,
   type ReviewTarget,
 } from "@axiom/core";
 import { GithubPlatform } from "./github.js";
 import { GitlabPlatform } from "./gitlab.js";
 import { contentKey } from "./keys.js";
+import { LocalPlatform, readBlobText } from "./local.js";
+import { LocalApi } from "./local-api.js";
+import { type FullLocalTarget, resolveLocalTarget } from "./local-repo.js";
 import {
   type DiffFile,
   describePlatformError,
   type FileDiff,
+  type LocalDetails,
   MAX_CONTENT_CHARS,
   type PrDetails,
   type ReviewPlatform,
@@ -34,7 +41,7 @@ export interface ReviewFile extends DiffFile {
 
 export interface ReviewDiff {
   prId: string;
-  platform: "github" | "gitlab";
+  platform: ReviewPlatformName;
   headSha: string;
   baseSha: string;
   files: ReviewFile[];
@@ -62,6 +69,8 @@ export interface ReviewServiceOptions {
   /** Test seam: replaces the CLI-backed platforms. */
   platformFor?: (t: ReviewTarget) => ReviewPlatform;
   timeoutMs?: number;
+  /** The `git` binary of local reviews (default: `git` on PATH). */
+  gitBin?: string;
 }
 
 export const SHA = /^[0-9a-f]{7,64}$/i;
@@ -89,7 +98,12 @@ export function sortFiles(files: ReviewFile[]): ReviewFile[] {
 }
 
 export class ReviewService {
-  constructor(private readonly o: ReviewServiceOptions) {}
+  /** The `/api/review/local/*` reads (repo, suggestions, paths). */
+  readonly localApi: LocalApi;
+
+  constructor(private readonly o: ReviewServiceOptions) {
+    this.localApi = new LocalApi({ db: o.db, now: o.now, gitBin: o.gitBin });
+  }
 
   /** Parses the route's id; anything but a review id is a 400. */
   target(id: string): ReviewTarget {
@@ -98,11 +112,11 @@ export class ReviewService {
     return t;
   }
 
-  cli(t: ReviewTarget): "gh" | "glab" {
+  cli(t: RemoteReviewTarget): "gh" | "glab" {
     return t.platform === "github" ? "gh" : "glab";
   }
 
-  private platform(t: ReviewTarget): ReviewPlatform {
+  private platform(t: RemoteReviewTarget): ReviewPlatform {
     if (this.o.platformFor) return this.o.platformFor(t);
     const common = { timeoutMs: this.o.timeoutMs };
     return t.platform === "github"
@@ -111,7 +125,7 @@ export class ReviewService {
   }
 
   /** Runs a platform call; failures carry the message the API shows. */
-  async call<T>(t: ReviewTarget, fn: (p: ReviewPlatform) => Promise<T>): Promise<T> {
+  async call<T>(t: RemoteReviewTarget, fn: (p: ReviewPlatform) => Promise<T>): Promise<T> {
     try {
       return await fn(this.platform(t));
     } catch (e) {
@@ -122,8 +136,80 @@ export class ReviewService {
     }
   }
 
+  /**
+   * A local id as the full one: the repo's main worktree, the branch (`local:<path>` takes the one
+   * checked out there) and the base (default: the repo's default branch). Other ids come back as
+   * they are. Rejects (404) when the path is not a repo or the branch is unknown.
+   */
+  async resolve(t: ReviewTarget): Promise<ReviewTarget> {
+    if (t.platform !== "local") return t;
+    return resolveLocalTarget(t, { bin: this.o.gitBin });
+  }
+
+  /** A full id is used as it is (details() canonicalises the repo path); a short one is resolved. */
+  private async full(t: LocalReviewTarget): Promise<FullLocalTarget> {
+    if (t.branch !== null && t.base !== null) return { ...t, branch: t.branch, base: t.base };
+    return resolveLocalTarget(t, { bin: this.o.gitBin });
+  }
+
+  private localPlatform(t: FullLocalTarget, uncommitted: boolean): LocalPlatform {
+    return new LocalPlatform(t, { uncommitted, bin: this.o.gitBin });
+  }
+
+  /**
+   * A local review read from git each time (nothing goes to `review_diff`). The answer carries the
+   * canonical id in `pr.id` and `diff.prId`, so a page opened with a short id can replace it.
+   */
+  async readLocal(
+    t: LocalReviewTarget,
+    view: ReviewView,
+    uncommitted: boolean,
+  ): Promise<{ pr: LocalDetails; diff: ReviewDiff }> {
+    const platform = this.localPlatform(await this.full(t), uncommitted);
+    const pr = await platform.details();
+    const make = (
+      d: FileDiff,
+      v: ReviewView,
+      effectiveBase: string | null,
+      note: string | null,
+    ) => ({
+      prId: pr.id,
+      platform: "local" as const,
+      headSha: pr.headSha,
+      baseSha: d.baseSha,
+      files: sortFiles(d.files.map(enrich)),
+      truncated: d.truncated,
+      fetchedAt: this.o.now().toISOString(),
+      view: v,
+      effectiveBase,
+      note,
+    });
+    if (view === "effective") {
+      const eff = await platform.effectiveDiff(pr);
+      if (eff.ok) {
+        return { pr, diff: make(eff.diff, "effective", eff.effectiveBase, null) };
+      }
+      return { pr, diff: make(await platform.realDiff(pr), "real", null, eff.reason) };
+    }
+    return { pr, diff: make(await platform.realDiff(pr), "real", null, null) };
+  }
+
+  /**
+   * The head check. GitHub and GitLab: `{headSha}`. Local: `{headSha: tip, token}`, where `token`
+   * is compared with the details' `headToken`; with `uncommitted` it also moves when the worktree does.
+   */
+  async head(t: ReviewTarget, uncommitted = false): Promise<{ headSha: string; token?: string }> {
+    if (t.platform === "local") {
+      return this.localPlatform(await this.full(t), uncommitted).head();
+    }
+    return { headSha: await this.headSha(t) };
+  }
+
   /** The PR and its diff. The head comes from the platform; the diff from storage when this head was fetched before. */
-  async read(t: ReviewTarget, view: ReviewView): Promise<{ pr: PrDetails; diff: ReviewDiff }> {
+  async read(
+    t: RemoteReviewTarget,
+    view: ReviewView,
+  ): Promise<{ pr: PrDetails; diff: ReviewDiff }> {
     return this.call(t, async (platform) => {
       const pr = await platform.details();
       const real = async () =>
@@ -280,12 +366,16 @@ export class ReviewService {
     };
   }
 
-  headSha(t: ReviewTarget): Promise<string> {
+  headSha(t: RemoteReviewTarget): Promise<string> {
     return this.call(t, (p) => p.headSha());
   }
 
   /** The file's text at `sha`; null when the file is not there. Cached; never stored over the size limit. */
   async content(t: ReviewTarget, path: string, sha: string): Promise<string | null> {
+    if (t.platform === "local") {
+      // Straight from git, snapshot commits included (they are real objects); never stored.
+      return readBlobText(t.repo, path, sha, { bin: this.o.gitBin });
+    }
     const repo = `${t.platform}:${t.host}/${t.project}`;
     const hit = this.o.db
       .prepare("SELECT content FROM review_content WHERE repo = ? AND commit_sha = ? AND path = ?")
