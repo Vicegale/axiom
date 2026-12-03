@@ -1,4 +1,4 @@
-import type { ReviewTarget } from "@axiom/core";
+import type { RemoteReviewTarget } from "@axiom/core";
 import { reviewWebUrl } from "@axiom/core";
 import { GhError, ghJson, runGh } from "../steward/gh.js";
 import {
@@ -90,7 +90,7 @@ export class GithubPlatform implements ReviewPlatform {
   private readonly repo: string;
 
   constructor(
-    readonly target: ReviewTarget,
+    readonly target: RemoteReviewTarget,
     private readonly o: GithubOptions,
   ) {
     this.repo = `repos/${target.project}`;

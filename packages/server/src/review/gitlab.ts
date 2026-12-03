@@ -1,4 +1,4 @@
-import type { ReviewTarget } from "@axiom/core";
+import type { RemoteReviewTarget } from "@axiom/core";
 import { reviewWebUrl } from "@axiom/core";
 import { parseGlabJson, runGlab } from "./glab.js";
 import {
@@ -54,7 +54,7 @@ export class GitlabPlatform implements ReviewPlatform {
   private readonly project: string;
 
   constructor(
-    readonly target: ReviewTarget,
+    readonly target: RemoteReviewTarget,
     private readonly o: GitlabOptions,
   ) {
     this.project = `projects/${encodeURIComponent(target.project)}`;
