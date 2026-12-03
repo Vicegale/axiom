@@ -272,6 +272,8 @@ export class RepoCheckouts {
       return 0;
     }
     for (const slug of repos) {
+      // `local/` holds the throwaway copies of local reviews (local-copies.ts prunes those).
+      if (slug === "local") continue;
       const repoDir = join(this.o.root, slug);
       let names: string[];
       try {

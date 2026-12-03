@@ -1,31 +1,26 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import {
-  AxiomError,
-  EFFORT_LEVELS,
-  type RemoteReviewTarget,
-  type ReviewSettings,
-  type ReviewTarget,
-} from "@axiom/core";
+import { AxiomError, EFFORT_LEVELS, type ReviewSettings, type ReviewTarget } from "@axiom/core";
 import type { T3Project } from "../providers/t3/reader.js";
 import type { RepoCheckouts } from "./checkouts.js";
 import { runReviewCall } from "./claude-call.js";
-import { LOCAL_AI_NOT_YET } from "./platform.js";
+import type { LocalCopies } from "./local-copies.js";
 import { type Citation, checkAnswer } from "./question-check.js";
 import {
   ANSWER_SCHEMA,
   buildQuestionPrompt,
   buildT3FollowUp,
   type HistoryTurn,
+  type LocalFolder,
   MAX_HISTORY_TURNS,
   MAX_QUESTION_CHARS,
   MAX_RANGE_LINES,
   MAX_TURNS,
   type PatchLine,
   patchLines,
-  QUESTION_SYSTEM_PROMPT,
+  questionSystemPrompt,
   type Side,
-  T3_RULES,
+  t3Rules,
 } from "./question-prompt.js";
 import type { ReviewCallQueue } from "./queue.js";
 import type { ReviewDiff, ReviewFile, ReviewService } from "./service.js";
@@ -73,6 +68,8 @@ export interface Question {
   t3Url: string | null;
   /** The clean-check found the checkout changed after this T3 turn, and reset it. */
   checkoutReset: boolean;
+  /** Local reviews: asked with the worktree's uncommitted changes shown (the thread's folder choice). */
+  uncommitted: boolean;
 }
 
 interface Row {
@@ -103,6 +100,7 @@ interface Row {
   created_at: string;
   t3_thread_id: string | null;
   checkout_reset: number;
+  uncommitted: number;
 }
 
 export interface AskInput {
@@ -117,6 +115,8 @@ export interface AskInput {
   tool: QuestionTool;
   model: string;
   effort: string;
+  /** Local reviews: the page shows the worktree's uncommitted changes (a new thread; a follow-up keeps its thread's). */
+  uncommitted?: boolean;
 }
 
 export interface ReviewQuestionsOptions {
@@ -125,6 +125,8 @@ export interface ReviewQuestionsOptions {
   service: ReviewService;
   queue: ReviewCallQueue;
   checkouts: RepoCheckouts;
+  /** Throwaway copies for local reviews (`review/repos/local/...`). */
+  copies: LocalCopies;
   settings: () => ReviewSettings;
   claudeCli: () => string;
   t3Cli: () => string;
@@ -137,10 +139,20 @@ export interface ReviewQuestionsOptions {
   env?: NodeJS.ProcessEnv;
 }
 
+/** Where a turn runs: a PR's checkout, or for a local review the owner's worktree or a copy (Decision 15). */
+type Where =
+  | { kind: "remote" }
+  | { kind: "local"; repo: string; folder: LocalFolder; worktree: string | null };
+
+interface LocalAsk {
+  repoName: string;
+  worktree: string | null;
+}
+
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9._[\]-]{0,63}$/;
 const COLUMNS = `id, pr_id, head_sha, path, side, start_line, end_line, thread_id, question, status, answer,
   citations, runtime, model, effort, cost_usd, input_tokens, output_tokens, cache_read_tokens,
-  cache_creation_tokens, started_at, finished_at, duration_ms, error, created_at, t3_thread_id, checkout_reset`;
+  cache_creation_tokens, started_at, finished_at, duration_ms, error, created_at, t3_thread_id, checkout_reset, uncommitted`;
 
 const lineLabel = (start: number, end: number) => (start === end ? `${start}` : `${start}-${end}`);
 
@@ -198,6 +210,7 @@ export class ReviewQuestions {
       t3ThreadId: r.t3_thread_id,
       t3Url: r.t3_thread_id ? (this.o.t3Link?.(r.t3_thread_id) ?? null) : null,
       checkoutReset: r.checkout_reset === 1,
+      uncommitted: r.uncommitted === 1,
     };
   }
 
@@ -272,7 +285,6 @@ export class ReviewQuestions {
    */
   async ask(t: ReviewTarget, input: AskInput): Promise<Question> {
     if (!this.o.settings().ai) throw new AxiomError("conflict", "AI is off here");
-    if (t.platform === "local") throw new AxiomError("conflict", LOCAL_AI_NOT_YET);
     const question = input.question.trim();
     if (!question) throw new AxiomError("validation", "question is required");
     if (question.length > MAX_QUESTION_CHARS) {
@@ -292,6 +304,8 @@ export class ReviewQuestions {
     let start: number;
     let end: number;
     let head: string;
+    /** Local reviews: the worktree's uncommitted changes are shown (the thread's folder choice). */
+    let shownUncommitted = input.uncommitted === true;
     if (input.threadId !== undefined) {
       const first = this.row(input.threadId);
       if (!first || first.pr_id !== t.id || first.thread_id !== first.id) {
@@ -301,6 +315,7 @@ export class ReviewQuestions {
         .prepare("SELECT 1 FROM review_question WHERE thread_id = ? AND status = 'running'")
         .get(first.id);
       if (running) throw new AxiomError("conflict", "this thread is still working on a question");
+      shownUncommitted = first.uncommitted === 1;
       ({
         thread_id: threadId,
         path,
@@ -333,19 +348,34 @@ export class ReviewQuestions {
       head = "";
     }
 
-    const details = await this.o.service.call(t, (p) => p.details());
+    let details: { title: string; headBranch: string; baseBranch: string };
     let diff: ReviewDiff | null;
-    if (input.threadId !== undefined) {
-      diff = this.o.service.diffForHead(t.id, head) ?? this.o.service.latestDiff(t.id);
+    let local: LocalAsk | null = null;
+    if (t.platform === "local") {
+      // No stored diff: what the page shows for this switch (a follow-up uses its thread's switch).
+      const view = await this.o.service.localView(t, shownUncommitted);
+      details = { title: "", headBranch: view.pr.branch, baseBranch: view.pr.base };
+      diff = view.diff;
+      if (input.threadId === undefined) {
+        head = diff.headSha;
+        // Only a head that is a snapshot has uncommitted changes in it.
+        shownUncommitted = view.pr.uncommitted.on && view.pr.uncommitted.hasChanges;
+      }
+      local = { repoName: view.pr.repoName, worktree: view.pr.worktree };
     } else {
-      diff = this.o.service.latestDiff(t.id) ?? (await this.o.service.read(t, "effective")).diff;
-      head = diff.headSha;
+      details = await this.o.service.call(t, (p) => p.details());
+      if (input.threadId !== undefined) {
+        diff = this.o.service.diffForHead(t.id, head) ?? this.o.service.latestDiff(t.id);
+      } else {
+        diff = this.o.service.latestDiff(t.id) ?? (await this.o.service.read(t, "effective")).diff;
+        head = diff.headSha;
+      }
     }
     const file = diff?.files.find((f) => f.path === path);
     if (!diff || !file) {
       throw new AxiomError(
         "validation",
-        `${path} is not a file this ${t.platform === "github" ? "PR" : "MR"} changes`,
+        `${path} is not a file this ${t.platform === "github" ? "PR" : t.platform === "local" ? "branch" : "MR"} changes`,
       );
     }
     let lines: PatchLine[];
@@ -367,8 +397,8 @@ export class ReviewQuestions {
       .prepare(
         `INSERT INTO review_question
            (id, pr_id, head_sha, path, side, start_line, end_line, thread_id, question, status,
-            runtime, model, effort, started_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?)`,
+            runtime, model, effort, started_at, created_at, uncommitted)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -385,8 +415,14 @@ export class ReviewQuestions {
         input.effort,
         now,
         now,
+        shownUncommitted ? 1 : 0,
       );
 
+    const folder: LocalFolder | null = local
+      ? input.tool === "claude-code" && shownUncommitted && local.worktree
+        ? "worktree"
+        : "copy"
+      : null;
     const prompt = buildQuestionPrompt({
       target: t,
       title: details.title,
@@ -401,8 +437,20 @@ export class ReviewQuestions {
       patch: file.patch,
       history,
       question,
+      ...(local && folder
+        ? { local: { folder, uncommitted: shownUncommitted, repoName: local.repoName } }
+        : {}),
     });
-    const run = this.run(t, id, threadId, head, input, prompt, question).catch(() => {});
+    const where: Where =
+      t.platform === "local" && local && folder
+        ? {
+            kind: "local",
+            repo: t.repo,
+            folder,
+            worktree: local.worktree,
+          }
+        : { kind: "remote" };
+    const run = this.run(t, id, threadId, head, input, prompt, question, where).catch(() => {});
     this.idle = Promise.all([this.idle, run]).then(() => {});
     const row = this.row(id);
     if (!row) throw new Error("the question was not stored");
@@ -410,13 +458,14 @@ export class ReviewQuestions {
   }
 
   private async run(
-    t: RemoteReviewTarget,
+    t: ReviewTarget,
     id: string,
     threadId: string,
     head: string,
     input: AskInput,
     prompt: string,
     question: string,
+    where: Where,
   ): Promise<void> {
     const began = Date.now();
     const settings = this.o.settings();
@@ -424,7 +473,18 @@ export class ReviewQuestions {
     let worktree: string | null = null;
     let reset = false;
     try {
-      worktree = await this.o.checkouts.ensure(t, head);
+      if (where.kind === "local") {
+        // Claude Code in the owner's worktree only when the question was asked with uncommitted
+        // changes shown (Decision 15); everything else, T3 always, in the copy of the commit.
+        worktree =
+          where.folder === "worktree" && where.worktree
+            ? where.worktree
+            : await this.o.copies.ensure(where.repo, head);
+      } else if (t.platform === "local") {
+        throw new Error("a local review has no folder");
+      } else {
+        worktree = await this.o.checkouts.ensure(t, head);
+      }
       const wt = worktree;
       let data: unknown;
       let t3Thread: string | null = null;
@@ -443,7 +503,7 @@ export class ReviewQuestions {
             model: input.model,
             effort: input.effort as (typeof EFFORT_LEVELS)[number],
             prompt,
-            systemPrompt: QUESTION_SYSTEM_PROMPT,
+            systemPrompt: questionSystemPrompt(where.kind === "local" ? where.folder : undefined),
             schema: ANSWER_SCHEMA,
             timeoutMs,
             toolArgs: [
@@ -493,7 +553,10 @@ export class ReviewQuestions {
           ...(reuse
             ? { threadId: reuse, prompt: buildT3FollowUp(question, wt) }
             : {
-                prompt: `${T3_RULES}\n\n${prompt}\n\nCheckout: ${wt}`,
+                prompt:
+                  where.kind === "local"
+                    ? `${t3Rules(true)}\n\n${prompt}\n\nCheckout (a plain copy of the branch's files at the commit shown, not the reviewer's own folder; read only): ${wt}`
+                    : `${t3Rules()}\n\n${prompt}\n\nCheckout: ${wt}`,
                 start: {
                   title: this.title(t, id, threadId),
                   instance,
@@ -509,7 +572,7 @@ export class ReviewQuestions {
           .run(t3Thread, id);
       }
       const checked = checkAnswer(data, wt);
-      if (input.tool === "t3") reset = await this.o.checkouts.cleanCheck(wt);
+      if (input.tool === "t3") reset = await this.cleanCheck(where, wt);
       const done = this.o.now().toISOString();
       this.o.db
         .prepare(
@@ -533,7 +596,7 @@ export class ReviewQuestions {
         );
     } catch (e) {
       if (worktree && input.tool === "t3") {
-        reset = await this.o.checkouts.cleanCheck(worktree).catch(() => false);
+        reset = await this.cleanCheck(where, worktree).catch(() => false);
       }
       this.o.db
         .prepare(
@@ -547,6 +610,15 @@ export class ReviewQuestions {
           id,
         );
     }
+  }
+
+  /**
+   * The T3 clean-check. A local review's folder is a copy (T3 never gets the owner's worktree), and
+   * the copies' own check refuses any path that is not `review/repos/local/<hash>/<sha>`.
+   */
+  private cleanCheck(where: Where, folder: string): Promise<boolean> {
+    if (where.kind === "local") return this.o.copies.cleanCheck(folder);
+    return this.o.checkouts.cleanCheck(folder);
   }
 
   /** `Review <id> · <path>:<lines>` (ADR 0009). */

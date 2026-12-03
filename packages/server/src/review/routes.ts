@@ -19,6 +19,8 @@ const questionBody = z.strictObject({
   tool: z.enum(["claude-code", "t3"]),
   model: z.string().min(1).max(100),
   effort: z.string().min(1).max(20),
+  /** Local reviews: the page shows the worktree's uncommitted changes. */
+  uncommitted: z.boolean().optional(),
 });
 
 /** What the ask box offers (spec 10, Picking who answers): the Desk composer's lists, plus Claude Code's own aliases. */
@@ -65,6 +67,10 @@ function error(code: string, message: string) {
  * `{id}/content`) adds the worktree's uncommitted changes. A path that is not a repo, or an unknown
  * branch, is a 404 with a plain message. `{id}/head` answers `{headSha}` for PRs and MRs, and
  * `{headSha: <tip>, token}` for local ids, where `token` is compared with `pr.headToken`.
+ *
+ * Plans and questions on local ids (spec 10, Local reviews: AI): `?uncommitted=1` on `{id}/plan`
+ * (GET and POST) and `uncommitted: true` in the question body say the page shows the worktree's
+ * uncommitted changes, so the plan or question is about the same snapshot commit the page shows.
  */
 export function registerReviewRoutes(
   app: Hono,
@@ -187,14 +193,14 @@ export function registerReviewRoutes(
 
   app.get(
     "/api/review/:id/plan",
-    guarded(async (c, t) => c.json(plans.state(t))),
+    guarded(async (c, t) => c.json(plans.state(t, uncommitted(c)))),
   );
 
   app.post(
     "/api/review/:id/plan",
     guarded(async (c, t) => {
       const force = c.req.query("force") === "true";
-      return c.json(await plans.start(t, force), 202);
+      return c.json(await plans.start(t, force, uncommitted(c)), 202);
     }),
   );
 

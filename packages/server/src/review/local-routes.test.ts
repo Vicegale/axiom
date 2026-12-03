@@ -225,21 +225,6 @@ describe("GET /api/review/{local id}", () => {
     const row = cli.db.prepare("SELECT pr_id FROM review_viewed").all() as Any[];
     expect(row.map((r) => r.pr_id)).toEqual([full("feat")]);
   });
-
-  it("does not run the reading plan or questions on local reviews yet, and does not crash", async () => {
-    const id = full("feat");
-    expect((await api(url(id, "/plan"))).body).toMatchObject({ status: "none", plan: null });
-    const plan = await api(url(id, "/plan"), { method: "POST" });
-    expect(plan.status).toBe(409);
-    expect(plan.body.error.message).toBe("Not yet available for local reviews.");
-    const ask = await api(url(id, "/questions"), {
-      method: "POST",
-      body: { question: "why?", tool: "claude-code", model: "sonnet", effort: "low" },
-    });
-    expect(ask.status).toBe(409);
-    expect(ask.body.error.message).toBe("Not yet available for local reviews.");
-    expect((await api(url(id, "/questions"))).body).toEqual([]);
-  });
 });
 
 describe("GET /api/review/local/repo", () => {

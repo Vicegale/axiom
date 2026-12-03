@@ -32,6 +32,8 @@ export interface ReviewQuestion {
   t3ThreadId: string | null;
   t3Url: string | null;
   checkoutReset: boolean;
+  /** Local reviews: asked with the worktree's uncommitted changes shown. */
+  uncommitted?: boolean;
 }
 
 export interface AskChoice {
@@ -48,4 +50,6 @@ export type AskBody = AskChoice & {
   start?: number;
   end?: number;
   threadId?: string;
+  /** Local reviews, new threads: the page shows the worktree's uncommitted changes. */
+  uncommitted?: boolean;
 };

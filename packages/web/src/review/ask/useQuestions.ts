@@ -16,7 +16,7 @@ export interface QuestionsState {
  * The page's questions (spec 10, Ask about lines). Null while the settings are unknown and when AI
  * is off: the ask box is hidden entirely. Polls every 3 s while a turn runs.
  */
-export function useQuestions(id: string): QuestionsState | null {
+export function useQuestions(id: string, uncommitted = false): QuestionsState | null {
   const [options, setOptions] = useState<AskOptions | null>(null);
   const [questions, setQuestions] = useState<ReviewQuestion[]>([]);
   const [poll, setPoll] = useState(0);
@@ -61,12 +61,15 @@ export function useQuestions(id: string): QuestionsState | null {
 
   const send = useCallback(
     async (body: AskBody) => {
-      const q = await api.askReview(id, body);
+      // A new thread of a local review says whether the page shows uncommitted changes (a follow-up keeps its thread's).
+      const asked =
+        uncommitted && body.threadId === undefined ? { ...body, uncommitted: true } : body;
+      const q = await api.askReview(id, asked);
       running.current = true;
       setQuestions((prev) => [...prev.filter((p) => p.id !== q.id), q]);
       setPoll((n) => n + 1);
     },
-    [id],
+    [id, uncommitted],
   );
 
   return useMemo(() => (options ? { options, questions, send } : null), [options, questions, send]);

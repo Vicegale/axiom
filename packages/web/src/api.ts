@@ -741,9 +741,16 @@ export const api = {
   setReviewViewed: (id: string, viewed: boolean, files: { path: string; contentKey: string }[]) =>
     request<ViewedMark[]>("PUT", `/api/review/${enc(id)}/viewed`, { viewed, files }),
   reviewSettings: () => request<ReviewSettingsView>("GET", "/api/review/settings"),
-  reviewPlan: (id: string) => request<PlanState>("GET", `/api/review/${enc(id)}/plan`),
-  startReviewPlan: (id: string, force: boolean) =>
-    request<PlanState>("POST", `/api/review/${enc(id)}/plan${force ? "?force=true" : ""}`),
+  /** `uncommitted` (local reviews): the page shows the worktree's uncommitted changes, so the plan is about that snapshot. */
+  reviewPlan: (id: string, uncommitted = false) =>
+    request<PlanState>("GET", `/api/review/${enc(id)}/plan${uncommitted ? "?uncommitted=1" : ""}`),
+  startReviewPlan: (id: string, force: boolean, uncommitted = false) => {
+    const q = [force ? "force=true" : "", uncommitted ? "uncommitted=1" : ""].filter(Boolean);
+    return request<PlanState>(
+      "POST",
+      `/api/review/${enc(id)}/plan${q.length ? `?${q.join("&")}` : ""}`,
+    );
+  },
   reviewQuestions: (id: string) =>
     request<ReviewQuestion[]>("GET", `/api/review/${enc(id)}/questions`),
   askReview: (id: string, body: AskBody) =>

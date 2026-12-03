@@ -90,13 +90,17 @@ function Row({
         }}
       >
         <span className="rv-nm">{baseName(file.path)}</span>
+        {file.uncommitted ? (
+          // A dot, not the chip: with a status chip beside it the chip squeezed the name in the 288 px list.
+          <span
+            className="rv-udot"
+            role="img"
+            aria-label="uncommitted"
+            title="Includes uncommitted edits"
+          />
+        ) : null}
         {showDir && dir ? <span className="rv-dir">{dir}</span> : null}
         {chip ? <span className={`rv-chip rv-${file.status}`}>{chip}</span> : null}
-        {file.uncommitted ? (
-          <span className="rv-chip rv-uncommitted" title="Includes uncommitted edits">
-            uncommitted
-          </span>
-        ) : null}
         {isChanged(file, viewed) ? <span className="rv-chip rv-changed">changed</span> : null}
         <span className="rv-pm">
           <span className="rv-add">+{file.additions}</span>{" "}

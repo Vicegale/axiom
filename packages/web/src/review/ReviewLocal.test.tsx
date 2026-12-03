@@ -135,10 +135,7 @@ beforeEach(() => {
           });
         }
         if (sub === "/plan" && init?.method === "POST") {
-          return json(
-            { error: { message: "Reading plans for local reviews are not available yet." } },
-            409,
-          );
+          return json({ error: { message: "Nothing to plan" } }, 409);
         }
       }
       return nativeFetch(input, init);
@@ -336,7 +333,7 @@ describe("the local review page", () => {
     start();
     await screen.findByRole("region", { name: "app: feature/x" });
     fireEvent.click(await screen.findByRole("button", { name: /Suggest/ }));
-    expect(await screen.findByText(/not available yet/)).toBeTruthy();
+    expect(await screen.findByText(/Nothing to plan/)).toBeTruthy();
   });
 });
 
@@ -369,8 +366,10 @@ describe("Include uncommitted changes", () => {
     expect(within(head).getByText("+ uncommitted")).toBeTruthy();
     const list = screen.getByRole("complementary", { name: "Files" });
     const rows = [...list.querySelectorAll(".rv-row")];
-    const marked = rows.filter((r) => r.textContent?.includes("uncommitted"));
+    // A compact dot with an accessible name in list rows; the full chip stays in the diff header.
+    const marked = rows.filter((r) => r.querySelector('[aria-label="uncommitted"]'));
     expect(marked).toHaveLength(1);
+    expect(list.querySelectorAll(".rv-uncommitted")).toHaveLength(0);
     expect(marked[0]?.textContent).toContain("parser.ts");
     const pane = await screen.findByRole("region", { name: "Diff of src/parser.ts" });
     expect(within(pane).getByText("uncommitted")).toBeTruthy();
@@ -385,6 +384,29 @@ describe("Include uncommitted changes", () => {
       (screen.getByRole("checkbox", { name: /Include uncommitted changes/ }) as HTMLInputElement)
         .checked,
     ).toBe(true);
+  });
+
+  it("sends the switch to the reading plan calls, so the plan is about the snapshot the page shows", async () => {
+    window.localStorage.setItem("axiom-review-view", JSON.stringify({ uncommitted: true }));
+    review = local(FILES(), {
+      headSha: SNAP,
+      headToken: `${TIP}:x`,
+      uncommitted: { available: true, on: true, hasChanges: true },
+    });
+    token = `${TIP}:x`;
+    start();
+    await screen.findByRole("region", { name: "app: feature/x" });
+    fireEvent.click(await screen.findByRole("button", { name: /Suggest/ }));
+    await waitFor(() => expect(calls).toContain(`POST ${ID}/plan?uncommitted=1`));
+    expect(calls).toContain(`GET ${ID}/plan?uncommitted=1`);
+  });
+
+  it("does not add the switch to the plan calls when it is off", async () => {
+    start();
+    await screen.findByRole("region", { name: "app: feature/x" });
+    fireEvent.click(await screen.findByRole("button", { name: /Suggest/ }));
+    await waitFor(() => expect(calls).toContain(`POST ${ID}/plan`));
+    expect(calls.filter((c) => c.includes("/plan?"))).toEqual([]);
   });
 
   it("is saved in axiom-review-view and reloads the review", async () => {

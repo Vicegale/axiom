@@ -3,9 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ReviewTarget } from "@axiom/core";
 
-/** What the plan and question endpoints answer for a local id until the AI slice (plan L3) lands. */
-export const LOCAL_AI_NOT_YET = "Not yet available for local reviews.";
-
 /** Largest file text Axiom stores or serves (spec 10, Diff pane: File size). */
 export const MAX_CONTENT_CHARS = 1_000_000;
 
