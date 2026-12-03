@@ -47,6 +47,8 @@ function classify(stderr: string): GhErrorKind {
 export interface RunGhOptions {
   timeoutMs?: number;
   env?: NodeJS.ProcessEnv;
+  /** Working folder of the call (default: the server's). */
+  cwd?: string;
 }
 
 /** Runs `gh` with `args` (read-only calls only) and resolves with its stdout. Rejects with a GhError. */
@@ -57,6 +59,7 @@ export function runGh(cli: string, args: string[], options: RunGhOptions = {}): 
       args,
       {
         timeout: options.timeoutMs ?? 30_000,
+        cwd: options.cwd,
         maxBuffer: 32 * 1024 * 1024,
         env: { ...(options.env ?? process.env), GH_PROMPT_DISABLED: "1", NO_COLOR: "1" },
       },

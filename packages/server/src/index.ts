@@ -10,6 +10,7 @@ import { ChangeBus } from "./events.js";
 import { T3Provider } from "./providers/t3/provider.js";
 import { t3Dir } from "./providers/t3/reader.js";
 import { defaultT3Cli, T3ReplyFetcher } from "./providers/t3/replies.js";
+import { ReviewPruner } from "./review/prune.js";
 import { findGh } from "./steward/gh.js";
 import { linkedFolders } from "./steward/research.js";
 import { Steward, type StewardOptions } from "./steward/scheduler.js";
@@ -45,6 +46,8 @@ export interface StartServerOptions {
   sendGraceMs?: number;
   /** Steward (03): the `gh` binary, and test hooks for its clock (default `findGh()`, 30 s). */
   ghCli?: string;
+  /** The review page's `glab` binary (default: found on PATH). */
+  glabCli?: string;
   stewardTickMs?: number;
   stewardHeartbeatGapMs?: number;
   stewardConnectors?: StewardOptions["connectors"];
@@ -81,10 +84,13 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
     claudeCli: options.claudeCli ?? findClaude(),
     sendGraceMs: options.sendGraceMs,
     fetchImpl: options.fetchImpl,
+    ghCli: options.ghCli ?? findGh(),
+    glabCli: options.glabCli,
   };
   const app = createApp(ctx);
 
-  /** Stale prompts (hourly) and the daily backup; failures are logged, never fatal. */
+  /** Stale prompts (hourly), the daily backup and the daily review prune (10); failures are logged, never fatal. */
+  const reviewPruner = new ReviewPruner(ax.db, now);
   const maintain = () => {
     try {
       if (ax.refreshStalePrompts().length > 0) bus.emit();
@@ -96,6 +102,11 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
       backupIfDue(ax.db, backupDir(dbPath), now());
     } catch (e) {
       console.error("backup failed:", e);
+    }
+    try {
+      reviewPruner.runIfDue();
+    } catch (e) {
+      console.error("review prune failed:", e);
     }
   };
   maintain();

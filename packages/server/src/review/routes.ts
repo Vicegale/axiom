@@ -1,0 +1,94 @@
+import { AxiomError } from "@axiom/core";
+import type { Context, Hono } from "hono";
+import { z } from "zod";
+import { ReviewPlatformError } from "./platform.js";
+import { type ReviewService, SHA } from "./service.js";
+
+const viewedBody = z.strictObject({
+  viewed: z.boolean(),
+  files: z
+    .array(
+      z.strictObject({
+        path: z.string().min(1).max(4096),
+        contentKey: z.string().regex(/^[0-9a-f]{20}$/, "not a content key"),
+      }),
+    )
+    .max(5000),
+});
+
+function error(code: string, message: string) {
+  return { error: { code, message } };
+}
+
+/** `/api/review/*` (spec 10, API). Platform failures are 502 with the CLI's message. */
+export function registerReviewRoutes(app: Hono, service: ReviewService): void {
+  const guarded =
+    (fn: (c: Context, id: string) => Promise<Response> | Response) => async (c: Context) => {
+      try {
+        const t = service.target(c.req.param("id") ?? "");
+        return await fn(c, t.id);
+      } catch (e) {
+        if (e instanceof ReviewPlatformError) {
+          if (e.kind === "too-large") return c.json(error("too-large", e.message), 413);
+          return c.json(error("platform", e.message), 502);
+        }
+        throw e;
+      }
+    };
+  const target = (id: string) => service.target(id);
+
+  app.get(
+    "/api/review/:id",
+    guarded(async (c, id) => {
+      const view = c.req.query("view") ?? "effective";
+      if (view !== "real" && view !== "effective") {
+        throw new AxiomError("validation", "view must be real or effective");
+      }
+      return c.json(await service.read(target(id), view));
+    }),
+  );
+
+  app.get(
+    "/api/review/:id/head",
+    guarded(async (c, id) => c.json({ headSha: await service.headSha(target(id)) })),
+  );
+
+  app.get(
+    "/api/review/:id/content",
+    guarded(async (c, id) => {
+      const path = c.req.query("path") ?? "";
+      const sha = c.req.query("sha") ?? "";
+      if (!path) throw new AxiomError("validation", "path is required");
+      if (!SHA.test(sha)) throw new AxiomError("validation", "sha must be a commit id");
+      const text = await service.content(target(id), path, sha);
+      if (text === null) return c.json(error("not-found", "no such file at that commit"), 404);
+      return c.text(text, 200, { "content-type": "text/plain; charset=utf-8" });
+    }),
+  );
+
+  app.get(
+    "/api/review/:id/viewed",
+    guarded(async (c, id) => c.json(service.viewed(target(id).id))),
+  );
+
+  app.put(
+    "/api/review/:id/viewed",
+    guarded(async (c, id) => {
+      let body: unknown;
+      try {
+        body = await c.req.json();
+      } catch {
+        throw new AxiomError("validation", "request body must be valid JSON");
+      }
+      const r = viewedBody.safeParse(body);
+      if (!r.success) {
+        throw new AxiomError(
+          "validation",
+          r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "),
+        );
+      }
+      service.setViewed(target(id).id, r.data.viewed, r.data.files);
+      return c.json(service.viewed(target(id).id));
+    }),
+  );
+}

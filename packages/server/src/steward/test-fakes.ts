@@ -123,11 +123,12 @@ for (const r of routes) {
   if (args.includes(r.match)) {
     if (r.stdout !== undefined) process.stdout.write(typeof r.stdout === "string" ? r.stdout : JSON.stringify(r.stdout));
     if (r.stderr) process.stderr.write(r.stderr);
-    process.exit(r.exit || 0);
+    process.exitCode = r.exit || 0;
+    return;
   }
 }
 process.stderr.write("gh: Not Found (HTTP 404)");
-process.exit(1);
+process.exitCode = 1;
 `,
   );
   chmodSync(path, 0o755);
@@ -189,5 +190,52 @@ export function prView(v: PrView = {}) {
     headRefOid: v.headRefOid ?? "head1",
     createdAt: v.createdAt ?? "2026-11-24T09:00:00Z",
     updatedAt: "2026-11-25T09:00:00Z",
+  };
+}
+
+/** A fake `glab` that answers from a routes file like {@link fakeGh}, and logs the environment it ran with. */
+export function fakeGlab(dir: string, routes: GhRoute[]) {
+  const folder = join(dir, "fake-glab");
+  mkdirSync(folder, { recursive: true });
+  const path = join(folder, "glab");
+  writeFileSync(
+    path,
+    `#!${process.execPath}
+const fs = require("fs");
+const D = ${JSON.stringify(folder)};
+const args = process.argv.slice(2).join(" ");
+fs.appendFileSync(D + "/calls.log", args + "\\n");
+fs.appendFileSync(D + "/env.log", JSON.stringify({ cwd: process.cwd(), prompt: process.env.GLAB_NO_PROMPT, color: process.env.NO_COLOR }) + "\\n");
+const routes = JSON.parse(fs.readFileSync(D + "/routes.json", "utf8"));
+for (const r of routes) {
+  if (args.includes(r.match)) {
+    if (r.stdout !== undefined) process.stdout.write(typeof r.stdout === "string" ? r.stdout : JSON.stringify(r.stdout));
+    if (r.stderr) process.stderr.write(r.stderr);
+    process.exitCode = r.exit || 0;
+    return;
+  }
+}
+process.stderr.write("glab: 404 Not Found");
+process.exitCode = 1;
+`,
+  );
+  chmodSync(path, 0o755);
+  const set = (r: GhRoute[]) => writeFileSync(join(folder, "routes.json"), JSON.stringify(r));
+  set(routes);
+  const lines = (f: string) => {
+    try {
+      return readFileSync(join(folder, f), "utf8").split("\n").filter(Boolean);
+    } catch {
+      return [];
+    }
+  };
+  return {
+    path,
+    set,
+    calls: () => lines("calls.log"),
+    envs: () =>
+      lines("env.log").map(
+        (l) => JSON.parse(l) as { cwd: string; prompt?: string; color?: string },
+      ),
   };
 }
