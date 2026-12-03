@@ -241,14 +241,11 @@ describe("GitHub through gh", () => {
     expect(r.body.diff.note).toBe("GitHub listed 1 of this PR's files; the rest are on GitHub.");
   });
 
-  it("serves the real diff for view=effective with a note, and defaults to effective", async () => {
-    const gh = fakeGh(dir, ghRoutes());
+  it("defaults to effective, and rejects an unknown view", async () => {
+    const gh = fakeGh(dir, [...ghEff(), ...ghRoutes()]);
     await boot({ gh: gh.path });
-    for (const q of ["?view=effective", ""]) {
-      const r = await api(`/api/review/github%3Aacme%2Fapp%2312${q}`);
-      expect(r.body.diff.view).toBe("real");
-      expect(r.body.diff.note).toMatch(/effective diff is not available yet/);
-    }
+    const r = await api("/api/review/github%3Aacme%2Fapp%2312");
+    expect(r.body.diff.view).toBe("effective");
     expect((await api("/api/review/github%3Aacme%2Fapp%2312?view=other")).status).toBe(400);
   });
 
@@ -421,6 +418,183 @@ describe("viewed marks", () => {
     ]) {
       expect((await api(`/api/review/${id}/viewed`, { method: "PUT", body })).status).toBe(400);
     }
+  });
+});
+
+// ---- Effective diff (R5) --------------------------------------------------
+
+const MERGE = "e".repeat(40);
+const EFF_BASE = "f".repeat(40);
+const GHID = "/api/review/github%3Aacme%2Fapp%2312";
+const EFF_PATCH = "@@ -1 +1,2 @@\n a\n+merged\n";
+
+function ghEff(
+  over: { parents?: unknown; files?: unknown; commit?: GhRoute; compare?: GhRoute } = {},
+): GhRoute[] {
+  return [
+    over.commit ?? {
+      match: `commits/${MERGE}`,
+      stdout: { parents: over.parents ?? [{ sha: EFF_BASE }, { sha: HEAD }] },
+    },
+    over.compare ?? {
+      match: `compare/${EFF_BASE}...${MERGE}`,
+      stdout: over.files ?? [
+        {
+          files: [
+            {
+              filename: "src/a.ts",
+              status: "modified",
+              additions: 1,
+              deletions: 0,
+              patch: EFF_PATCH,
+            },
+          ],
+        },
+        {
+          files: [{ filename: "src/b.ts", status: "added", additions: 0, deletions: 0 }],
+        },
+      ],
+    },
+  ];
+}
+
+describe("effective diff, GitHub", () => {
+  it("serves the test merge's compare, stored by effective base, and refetches it every read", async () => {
+    const gh = fakeGh(dir, [...ghEff(), ...ghRoutes()]);
+    await boot({ gh: gh.path });
+    const r = await api(`${GHID}?view=effective`);
+    expect(r.status).toBe(200);
+    const d = r.body.diff;
+    expect(d).toMatchObject({
+      view: "effective",
+      baseSha: EFF_BASE,
+      effectiveBase: EFF_BASE,
+      headSha: HEAD,
+      truncated: false,
+      note: null,
+    });
+    expect(d.files.map((f: Any) => f.path)).toEqual(["src/a.ts", "src/b.ts"]);
+    expect(
+      gh
+        .calls()
+        .some(
+          (c) =>
+            c.includes("--paginate --slurp") &&
+            c.includes(`compare/${EFF_BASE}...${MERGE}?per_page=100`),
+        ),
+    ).toBe(true);
+    expect(cli.db.prepare("SELECT view, effective_base FROM review_diff").all()).toEqual([
+      { view: "effective", effective_base: EFF_BASE },
+    ]);
+    // Head unchanged: the compare is read again.
+    const n = () => gh.calls().filter((c) => c.includes("compare/" + EFF_BASE)).length;
+    const before = n();
+    await api(`${GHID}?view=effective`);
+    expect(n()).toBe(before + 1);
+    // The real view still works from its own row.
+    const real = await api(`${GHID}?view=real`);
+    expect(real.body.diff).toMatchObject({ view: "real", effectiveBase: null, note: null });
+    expect(real.body.diff.files).toHaveLength(5);
+  });
+
+  const reasons: Array<[string, GhRoute[], string]> = [
+    [
+      "not open",
+      ghRoutes({ pull: { state: "closed", merged: true } }),
+      "only an open PR has a test merge",
+    ],
+    ["conflicts", ghRoutes({ pull: { mergeable: false } }), "the PR has conflicts"],
+    [
+      "no test merge yet",
+      ghRoutes({ pull: { merge_commit_sha: null } }),
+      "GitHub hasn't made a test merge yet",
+    ],
+    [
+      "mergeable unknown",
+      ghRoutes({ pull: { mergeable: null } }),
+      "GitHub hasn't made a test merge yet",
+    ],
+  ];
+  for (const [name, routes, reason] of reasons) {
+    it(`falls back to the real diff: ${name}`, async () => {
+      const gh = fakeGh(dir, [...ghEff(), ...routes]);
+      await boot({ gh: gh.path });
+      const r = await api(`${GHID}?view=effective`);
+      expect(r.body.diff).toMatchObject({ view: "real", note: reason, effectiveBase: null });
+      expect(r.body.diff.files).toHaveLength(5);
+    });
+  }
+
+  it("falls back when the test merge is from before the latest push", async () => {
+    const gh = fakeGh(dir, [
+      ...ghEff({ parents: [{ sha: EFF_BASE }, { sha: NEWHEAD }] }),
+      ...ghRoutes(),
+    ]);
+    await boot({ gh: gh.path });
+    const r = await api(`${GHID}?view=effective`);
+    expect(r.body.diff).toMatchObject({
+      view: "real",
+      note: "the test merge is from before the latest push",
+    });
+  });
+
+  it("says the test merge couldn't be read when nothing is stored", async () => {
+    const gh = fakeGh(dir, ghRoutes());
+    await boot({ gh: gh.path });
+    const r = await api(`${GHID}?view=effective`);
+    expect(r.body.diff).toMatchObject({ view: "real", note: "the test merge couldn't be read" });
+  });
+
+  it("stands in the last stored effective diff when the platform can't be read", async () => {
+    const gh = fakeGh(dir, [...ghEff(), ...ghRoutes()]);
+    await boot({ gh: gh.path });
+    const first = await api(`${GHID}?view=effective`);
+    gh.set([
+      { match: `commits/${MERGE}`, stderr: "gh: server error (HTTP 500)", exit: 1 },
+      ...ghRoutes(),
+    ]);
+    const r = await api(`${GHID}?view=effective`);
+    expect(r.body.diff.view).toBe("effective");
+    expect(r.body.diff.effectiveBase).toBe(EFF_BASE);
+    expect(r.body.diff.fetchedAt).toBe(first.body.diff.fetchedAt);
+    expect(r.body.diff.note).toMatch(
+      /^the test merge couldn't be read; showing the last effective diff/,
+    );
+    expect(r.body.diff.files.map((f: Any) => f.path)).toEqual(["src/a.ts", "src/b.ts"]);
+  });
+
+  it("marks truncation at the 300-file cap", async () => {
+    const many = Array.from({ length: 300 }, (_, i) => ({
+      filename: `f${i}.ts`,
+      status: "added",
+      additions: 1,
+      deletions: 0,
+      patch: "@@ -0,0 +1 @@\n+x\n",
+    }));
+    const gh = fakeGh(dir, [
+      ...ghEff({ files: [{ files: many.slice(0, 100) }, { files: many.slice(100, 300) }] }),
+      ...ghRoutes({ pull: { changed_files: 350 } }),
+    ]);
+    await boot({ gh: gh.path });
+    const r = await api(`${GHID}?view=effective`);
+    expect(r.body.diff.files).toHaveLength(300);
+    expect(r.body.diff.truncated).toBe(true);
+    expect(r.body.diff.note).toBe("GitHub listed 300 of this PR's files; the rest are on GitHub.");
+  });
+
+  it("lets viewed ticks follow whichever diff is shown", async () => {
+    const gh = fakeGh(dir, [...ghEff(), ...ghRoutes()]);
+    await boot({ gh: gh.path });
+    const r = await api(`${GHID}?view=effective`);
+    const f = r.body.diff.files[0];
+    const put = await api(`${GHID}/viewed`, {
+      method: "PUT",
+      body: { viewed: true, files: [{ path: f.path, contentKey: f.contentKey }] },
+    });
+    expect(put.body).toHaveLength(1);
+    const real = await api(`${GHID}?view=real`);
+    const same = real.body.diff.files.find((x: Any) => x.path === f.path);
+    expect(same.contentKey).not.toBe(f.contentKey);
   });
 });
 
@@ -676,6 +850,120 @@ describe("GitLab through glab", () => {
 });
 
 // ---- keys and prune ---------------------------------------------------------
+
+const GL_MERGE = "9".repeat(40);
+
+function glEff(
+  over: { merge?: GhRoute; commit?: GhRoute; compare?: GhRoute; parents?: string[] } = {},
+): GhRoute[] {
+  return [
+    over.merge ?? { match: "merge_requests/34/merge_ref", stdout: { commit_id: GL_MERGE } },
+    over.commit ?? {
+      match: `repository/commits/${GL_MERGE}`,
+      stdout: { parent_ids: over.parents ?? [EFF_BASE, HEAD] },
+    },
+    over.compare ?? {
+      match: `repository/compare?from=${EFF_BASE}&to=${GL_MERGE}&straight=true`,
+      stdout: { compare_timeout: false, diffs: glDiffs },
+    },
+  ];
+}
+
+describe("effective diff, GitLab", () => {
+  it("serves the merge ref's compare with counts from patches", async () => {
+    const glab = fakeGlab(dir, [...glEff(), ...glRoutes()]);
+    await boot({ glab: glab.path });
+    const r = await api(`/api/review/${GLID}?view=effective`);
+    expect(r.body.diff).toMatchObject({
+      view: "effective",
+      effectiveBase: EFF_BASE,
+      baseSha: EFF_BASE,
+      truncated: false,
+      note: null,
+    });
+    const f = Object.fromEntries(r.body.diff.files.map((x: Any) => [x.path, x]));
+    expect(f["src/a.ts"]).toMatchObject({ additions: 2, deletions: 1 });
+    expect(f["big.ts"].patch).toBeNull();
+    const n = () => glab.calls().filter((c) => c.includes("repository/compare")).length;
+    const before = n();
+    await api(`/api/review/${GLID}?view=effective`);
+    expect(n()).toBe(before + 1);
+  });
+
+  it("marks compare_timeout as truncated", async () => {
+    const glab = fakeGlab(dir, [
+      ...glEff({
+        compare: {
+          match: "repository/compare?from=",
+          stdout: { compare_timeout: true, diffs: glDiffs },
+        },
+      }),
+      ...glRoutes(),
+    ]);
+    await boot({ glab: glab.path });
+    const r = await api(`/api/review/${GLID}?view=effective`);
+    expect(r.body.diff.truncated).toBe(true);
+    expect(r.body.diff.view).toBe("effective");
+  });
+
+  const cases: Array<[string, GhRoute[], string]> = [
+    ["not open", glRoutes({ mr: { state: "merged" } }), "only an open MR has a test merge"],
+    [
+      "conflicts",
+      [
+        {
+          match: "merge_requests/34/merge_ref",
+          stderr: 'glab: 400 Bad request - {"message":"Merge request is not mergeable"}',
+          exit: 1,
+        },
+        ...glRoutes(),
+      ],
+      "the MR has conflicts",
+    ],
+    [
+      "other 400",
+      [
+        { match: "merge_requests/34/merge_ref", stderr: "glab: 400 Bad request - boom", exit: 1 },
+        ...glRoutes(),
+      ],
+      "the test merge couldn't be read",
+    ],
+    ["no merge ref", glRoutes(), "the test merge couldn't be read"],
+  ];
+  for (const [name, routes, reason] of cases) {
+    it(`falls back to the real diff: ${name}`, async () => {
+      const glab = fakeGlab(dir, routes);
+      await boot({ glab: glab.path });
+      const r = await api(`/api/review/${GLID}?view=effective`);
+      expect(r.body.diff).toMatchObject({ view: "real", note: reason });
+      expect(r.body.diff.files).toHaveLength(4);
+    });
+  }
+
+  it("falls back when the merge ref is from before the latest push", async () => {
+    const glab = fakeGlab(dir, [...glEff({ parents: [EFF_BASE, NEWHEAD] }), ...glRoutes()]);
+    await boot({ glab: glab.path });
+    const r = await api(`/api/review/${GLID}?view=effective`);
+    expect(r.body.diff).toMatchObject({
+      view: "real",
+      note: "the test merge is from before the latest push",
+    });
+  });
+
+  it("stands in the stored effective diff when the platform can't be read", async () => {
+    const glab = fakeGlab(dir, [...glEff(), ...glRoutes()]);
+    await boot({ glab: glab.path });
+    await api(`/api/review/${GLID}?view=effective`);
+    glab.set([
+      { match: "repository/commits/", stderr: "glab: 500 Server Error", exit: 1 },
+      ...glEff(),
+      ...glRoutes(),
+    ]);
+    const r = await api(`/api/review/${GLID}?view=effective`);
+    expect(r.body.diff.view).toBe("effective");
+    expect(r.body.diff.note).toMatch(/showing the last effective diff/);
+  });
+});
 
 describe("contentKey", () => {
   const f = {

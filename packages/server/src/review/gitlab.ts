@@ -4,7 +4,6 @@ import { parseGlabJson, runGlab } from "./glab.js";
 import {
   countPatch,
   type DiffFile,
-  EFFECTIVE_NOT_BUILT,
   type EffectiveDiffResult,
   type FileDiff,
   type FileStatus,
@@ -13,6 +12,7 @@ import {
   type ReviewPlatform,
   ReviewPlatformError,
   scratchDir,
+  testMergeUnreadable,
   tooLarge,
 } from "./platform.js";
 
@@ -143,9 +143,42 @@ export class GitlabPlatform implements ReviewPlatform {
     };
   }
 
-  // R5 replaces this with the merge-ref compare (ADR 0007, GitLab, "Effective diff").
-  async effectiveDiff(_d: PrDetails): Promise<EffectiveDiffResult> {
-    return { ok: false, reason: EFFECTIVE_NOT_BUILT };
+  /** The merge ref's compare (ADR 0007, GitLab, "Effective diff"). */
+  async effectiveDiff(d: PrDetails): Promise<EffectiveDiffResult> {
+    if (d.state !== "open") return { ok: false, reason: "only an open MR has a test merge" };
+    const mr = `${this.project}/merge_requests/${this.target.number}`;
+    let commitId: string | undefined;
+    try {
+      commitId = (await this.one<{ commit_id?: string }>(`${mr}/merge_ref`)).commit_id;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "";
+      if (/400/.test(msg) && /not mergeable|cannot be merged|conflict/i.test(msg)) {
+        return { ok: false, reason: "the MR has conflicts" };
+      }
+      return testMergeUnreadable();
+    }
+    if (!commitId) return testMergeUnreadable();
+    try {
+      const commit = await this.one<{ parent_ids?: string[] }>(
+        `${this.project}/repository/commits/${commitId}`,
+      );
+      const base = commit.parent_ids?.[0];
+      if (commit.parent_ids?.[1] !== d.headSha) {
+        return { ok: false, reason: "the test merge is from before the latest push" };
+      }
+      if (!base) return testMergeUnreadable();
+      const cmp = await this.one<{ diffs?: GlDiff[]; compare_timeout?: boolean }>(
+        `${this.project}/repository/compare?from=${base}&to=${commitId}&straight=true`,
+      );
+      const files = (cmp.diffs ?? []).map(toDiffFile);
+      return {
+        ok: true,
+        effectiveBase: base,
+        diff: { baseSha: base, files, truncated: cmp.compare_timeout === true },
+      };
+    } catch {
+      return testMergeUnreadable();
+    }
   }
 
   async fileText(path: string, sha: string): Promise<string | null> {

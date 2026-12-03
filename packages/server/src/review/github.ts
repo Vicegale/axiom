@@ -3,15 +3,16 @@ import { reviewWebUrl } from "@axiom/core";
 import { GhError, ghJson, runGh } from "../steward/gh.js";
 import {
   type DiffFile,
-  EFFECTIVE_NOT_BUILT,
   type EffectiveDiffResult,
   type FileDiff,
   type FileStatus,
+  GITHUB_FILE_CAP,
   MAX_CONTENT_CHARS,
   type PrDetails,
   type ReviewPlatform,
   ReviewPlatformError,
   scratchDir,
+  testMergeUnreadable,
   tooLarge,
 } from "./platform.js";
 
@@ -185,9 +186,40 @@ export class GithubPlatform implements ReviewPlatform {
     }
   }
 
-  // R5 replaces this with the test-merge compare (ADR 0007, GitHub, "Effective diff").
-  async effectiveDiff(_d: PrDetails): Promise<EffectiveDiffResult> {
-    return { ok: false, reason: EFFECTIVE_NOT_BUILT };
+  /** The test merge's compare (ADR 0007, GitHub, "Effective diff"). */
+  async effectiveDiff(d: PrDetails): Promise<EffectiveDiffResult> {
+    if (d.state !== "open") return { ok: false, reason: "only an open PR has a test merge" };
+    if (d.mergeable === false) return { ok: false, reason: "the PR has conflicts" };
+    if (!d.mergeCommitSha || d.mergeable === null) {
+      return { ok: false, reason: "GitHub hasn't made a test merge yet" };
+    }
+    try {
+      const commit = await this.json<{ parents?: Array<{ sha?: string }> }>(
+        `${this.repo}/commits/${d.mergeCommitSha}`,
+      );
+      const base = commit.parents?.[0]?.sha;
+      if (commit.parents?.[1]?.sha !== d.headSha) {
+        return { ok: false, reason: "the test merge is from before the latest push" };
+      }
+      if (!base) return testMergeUnreadable();
+      const pages = flattenPages<{ files?: GhFile[] }>(
+        await this.json(
+          "--paginate",
+          "--slurp",
+          `${this.repo}/compare/${base}...${d.mergeCommitSha}?per_page=100`,
+        ),
+      );
+      const files = pages.flatMap((p) => p.files ?? []).map(toDiffFile);
+      // The compare lists at most 300 files and says no total, so the PR's own count is the only other sign.
+      const truncated =
+        files.length >= GITHUB_FILE_CAP ||
+        (d.changedFiles !== null &&
+          d.changedFiles > GITHUB_FILE_CAP &&
+          files.length < d.changedFiles);
+      return { ok: true, effectiveBase: base, diff: { baseSha: base, files, truncated } };
+    } catch {
+      return testMergeUnreadable();
+    }
   }
 
   async fileText(path: string, sha: string): Promise<string | null> {
