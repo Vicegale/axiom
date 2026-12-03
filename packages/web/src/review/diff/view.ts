@@ -3,9 +3,24 @@
 import type { GapBlock, HunkBlock, OutlineBlock } from "./outline";
 import { type SplitRow, type ViewRow, viewRows } from "./rows";
 
+/** A folded range as the view draws it: one row under the line where its body opens. */
+export interface FoldMark {
+  name: string;
+  /** Lines hidden. */
+  lines: number;
+  /** Changed lines among them; null for a new file, where everything is new. */
+  changed: number | null;
+  /** The line where the body opens (the row above the fold row). */
+  open: number;
+}
+
 export interface HunkView extends Omit<HunkBlock, "rows"> {
   rows: ViewRow[];
   split: SplitRow[];
+  /** Fold rows, keyed by the head line they sit under. Set by `applyFolds`. */
+  folds?: ReadonlyMap<number, FoldMark>;
+  /** The frame this one was cut from by `applyFolds`. */
+  source?: HunkView;
 }
 
 export type ViewBlock = HunkView | GapBlock;

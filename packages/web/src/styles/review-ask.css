@@ -70,3 +70,13 @@
 .rv-diagram-box[data-clipped] { overflow: auto; }
 .rv-diagram .dv-mermaid { margin: 0; font-size: 13px; }
 .rv-diagram .dv-mermaid-svg svg { max-width: 100%; height: auto; }
+.rv-diagram-tools { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+dialog.rv-diagram-modal {
+  margin: auto; width: min(96vw, 90rem); max-width: none; max-height: 92vh; padding: 0.625rem 0.875rem 0.875rem; border: 1px solid var(--line-strong);
+  border-radius: var(--radius); background: var(--panel); color: var(--text);
+}
+dialog.rv-diagram-modal[open] { display: flex; flex-direction: column; gap: 0.5rem; }
+.rv-diagram-modal kbd { font: inherit; padding: 0 0.25rem; border: 1px solid var(--line-strong); border-radius: 0.1875rem; color: var(--text-2); }
+.rv-diagram-full { min-height: 0; overflow: auto; }
+.rv-diagram-full .dv-mermaid { margin: 0; font-size: 13px; }
+.rv-diagram-full .dv-mermaid-svg svg { max-width: 100%; height: auto; min-width: min(100%, 40rem); }

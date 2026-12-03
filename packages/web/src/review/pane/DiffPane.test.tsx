@@ -421,8 +421,7 @@ describe("the View menu", () => {
     expect(JSON.parse(window.localStorage.getItem("axiom-review-view") ?? "{}").diffView).toBe(
       "real",
     );
-    // Outline new files is stored but says it waits for folding.
-    expect(screen.getByText(/takes effect when folding arrives/)).toBeTruthy();
+    expect(screen.queryByText(/takes effect when folding arrives/)).toBeNull();
   });
   it("still works for the visit when storage throws", () => {
     const boom = () => {

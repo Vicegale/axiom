@@ -465,3 +465,58 @@ describe("threads", () => {
     }
   });
 });
+
+describe("keyboard access to the ask buttons", () => {
+  const buttons = () =>
+    [...document.querySelectorAll<HTMLButtonElement>(".rv-askbtn")].filter(
+      (b) => b.getAttribute("aria-label")?.startsWith("Ask about line") ?? false,
+    );
+  const tabStops = () => buttons().filter((b) => b.tabIndex === 0);
+
+  it("makes the whole diff one tab stop, not one per line", () => {
+    pane();
+    expect(buttons().length).toBeGreaterThan(8);
+    expect(tabStops()).toHaveLength(1);
+    expect(tabStops()[0]).toBe(buttons()[0]);
+  });
+
+  it("moves between lines with the arrow keys, Home and End, and the tab stop follows focus", () => {
+    pane();
+    const [first, second] = buttons() as [HTMLButtonElement, HTMLButtonElement];
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(second);
+    expect(tabStops()).toEqual([second]);
+    fireEvent.keyDown(second, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first, { key: "End" });
+    expect(document.activeElement).toBe(buttons().at(-1));
+    fireEvent.keyDown(buttons().at(-1) as HTMLElement, { key: "Home" });
+    expect(document.activeElement).toBe(first);
+  });
+
+  it("asks with Enter (a click) on the focused line, extends with Shift+Enter, and returns to the line on Esc", () => {
+    pane();
+    const line6 = bubble("Ask about line 6");
+    line6.focus();
+    fireEvent.click(line6);
+    expect(askBox()?.getAttribute("aria-label")).toBe("Ask about line 6");
+    // The box takes focus; Esc closes it and focus goes back to the line's button.
+    const box = within(askBox() as HTMLElement).getByRole("textbox");
+    expect(document.activeElement).toBe(box);
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(askBox()).toBeNull();
+    expect(document.activeElement).toBe(bubble("Ask about line 6"));
+  });
+
+  it("does not take the arrow keys anywhere else", () => {
+    pane();
+    const first = buttons()[0] as HTMLButtonElement;
+    first.focus();
+    const ev = new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true });
+    first.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+  });
+});

@@ -137,10 +137,7 @@ export function ViewMenu({
             checked={settings.outlineNewFiles}
             onChange={(e) => onChange({ outlineNewFiles: e.target.checked })}
           />
-          <span>
-            Outline new files
-            <span className="meta"> (saved; takes effect when folding arrives)</span>
-          </span>
+          <span>Outline new files</span>
         </label>
       </div>
     </>

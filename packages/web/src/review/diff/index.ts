@@ -15,6 +15,14 @@ export {
   needsLoadDiff,
 } from "./counts";
 export {
+  applyFolds,
+  expandPlan,
+  type FoldSpan,
+  type GapOpening,
+  type MethodSpan,
+  methodOfChanges,
+} from "./fold";
+export {
   chooseMode,
   type DiffMode,
   type FileStatus,
@@ -42,6 +50,7 @@ export { type LineToken, mergeTokens, type Segment } from "./tokens";
 export {
   buildFileView,
   type FileView,
+  type FoldMark,
   type HunkView,
   splitItems,
   unifiedItems,

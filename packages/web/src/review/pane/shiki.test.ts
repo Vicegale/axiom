@@ -47,6 +47,7 @@ describe("tokenize", () => {
       "terraform",
       "python",
       "go",
+      "rust",
       "docker",
     ] as const) {
       const out = await tokenize(["x = 1"], lang);

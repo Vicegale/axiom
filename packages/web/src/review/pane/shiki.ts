@@ -40,6 +40,7 @@ const GRAMMARS: Record<LangId, Grammar> = {
   terraform: () => import("shiki/langs/terraform.mjs"),
   python: () => import("shiki/langs/python.mjs"),
   go: () => import("shiki/langs/go.mjs"),
+  rust: () => import("shiki/langs/rust.mjs"),
   docker: () => import("shiki/langs/docker.mjs"),
 };
 
