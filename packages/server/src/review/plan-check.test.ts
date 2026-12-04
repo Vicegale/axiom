@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkPlan, maxTopics } from "./plan-check.js";
+import { checkPlan } from "./plan-check.js";
 import {
   buildPlanPrompt,
   PLAN_PATCH_FILE_CHARS,
@@ -94,18 +94,10 @@ describe("checkPlan", () => {
     );
   });
 
-  it("rejects more than min(files, max(5, ceil(files/3))) topics", () => {
-    expect(maxTopics(3)).toBe(3);
-    expect(maxTopics(12)).toBe(5);
-    expect(maxTopics(30)).toBe(10);
+  it("accepts any number of topics (owner, 2026-12-04: no cap)", () => {
     const real = paths(30);
-    const mk = (n: number) => ({
-      topics: real.slice(0, n).map((p, i) => ({ title: `T${i}`, paths: [p] })),
-    });
-    expect(checkPlan(mk(10), real).topics.length).toBeGreaterThanOrEqual(10);
-    expect(() => checkPlan(mk(11), real)).toThrow(/too many topics \(11; at most 10\)/);
-    // A small PR can't have more topics than files, and each topic needs a real file.
-    expect(maxTopics(4)).toBe(4);
+    const plan = { topics: real.map((p, i) => ({ title: `T${i}`, paths: [p] })) };
+    expect(checkPlan(plan, real).topics.length).toBe(30);
   });
 
   it("rejects a reply that is not the expected shape", () => {

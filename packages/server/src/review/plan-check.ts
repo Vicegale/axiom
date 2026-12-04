@@ -30,10 +30,6 @@ const reply = z.object({
 
 export const OTHER_CHANGES = "Other changes";
 
-/** The most topics a plan may have: min(files, max(5, ceil(files / 3))). */
-export const maxTopics = (files: number): number =>
-  Math.min(files, Math.max(5, Math.ceil(files / 3)));
-
 /**
  * Checks the model's reply against the PR's real (non-lock) files, in reading order (Baton 7.3).
  * Throws with the reason when the plan can't be used.
@@ -75,10 +71,6 @@ export function checkPlan(raw: unknown, realPaths: readonly string[]): CheckedPl
     topics.push({ title, paths });
   }
   if (seen.size === 0) throw new Error("The plan names none of the PR's files.");
-  const cap = maxTopics(realPaths.length);
-  if (topics.length > cap) {
-    throw new Error(`The plan has too many topics (${topics.length}; at most ${cap}).`);
-  }
   adj.leftOut = realPaths.filter((p) => !seen.has(p));
   if (adj.leftOut.length) topics.push({ title: OTHER_CHANGES, paths: adj.leftOut });
   return { topics, adjustments: adj };

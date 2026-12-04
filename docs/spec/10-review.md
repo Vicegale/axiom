@@ -29,6 +29,7 @@ You open a PR or MR by pasting its URL. The changed files sit on the left, group
 14. **Uncommitted changes** (owner, 2026-12-03): one switch, **Include uncommitted changes**, off by default, adds the staged, unstaged and new (untracked, not ignored) files of the worktree on top of the branch's last commit.
 15. **Questions on local reviews** (owner, 2026-12-03): Claude Code answers inside the owner's real worktree (Read, Grep and Glob only) when the review shows uncommitted changes; T3, and Claude Code otherwise, answer in a throwaway copy of exactly what the page shows. T3's clean-check reset never runs in the owner's worktree.
 16. **Links from the tracker** (owner, 2026-12-03): on the Desk card, the Tracker's table rows and a topic's detail page, wherever a repository or worktree path or a branch name is shown, it becomes a link to its local review. Only paths on this machine (owner, 2026-12-03: current machine only); links whose path is not here keep showing as plain text.
+17. **No topic cap on reading plans** (owner, 2026-12-04): Baton's limit of min(files, max(5, ceil(files/3))) topics is dropped; the prompt still asks for few topics, but a plan with more is kept instead of rejected.
 
 ## Behaviour
 
@@ -58,7 +59,7 @@ As B6: progress bar and counts (lock files not counted), filter, list menu (By t
 
 ### Reading plan [B7]
 
-As B7, run as a headless Claude Code call (ADR [0009](../adr/0009-review-model-calls.md)): no tools, the prompt carries the files and patches (150,000 chars in total, 12,000 per file), the reply is JSON checked against the PR's real files with Baton's rules (B7.3). One plan per (PR, head). The bar shows the model's name.
+As B7, run as a headless Claude Code call (ADR [0009](../adr/0009-review-model-calls.md)): no tools, the prompt carries the files and patches (150,000 chars in total, 12,000 per file), the reply is JSON checked against the PR's real files with Baton's rules (B7.3), except the topic cap: any number of topics is accepted (Decision 17). One plan per (PR, head). The bar shows the model's name.
 
 ### Diff pane [B8]
 
