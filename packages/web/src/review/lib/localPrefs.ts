@@ -5,10 +5,22 @@ import { readStored, writeStored } from "../../lib/storage";
 const MODE_KEY = "axiom-review-mode";
 const BASES_KEY = "axiom-review-local-bases";
 
-export type StartMode = "link" | "local";
+export type StartMode = "link" | "repos" | "recent" | "local";
+const MODES: readonly StartMode[] = ["link", "repos", "recent", "local"];
+const REPO_KEY = "axiom-review-repo";
 
 export function loadMode(): StartMode {
-  return readStored(MODE_KEY) === "local" ? "local" : "link";
+  const m = readStored(MODE_KEY);
+  return MODES.includes(m as StartMode) ? (m as StartMode) : "link";
+}
+
+/** The repo last picked on the Repos tab (its key). */
+export function loadRepo(): string | null {
+  return readStored(REPO_KEY);
+}
+
+export function saveRepo(key: string): void {
+  writeStored(REPO_KEY, key);
 }
 
 export function saveMode(mode: StartMode): void {

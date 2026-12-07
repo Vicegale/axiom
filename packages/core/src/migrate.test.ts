@@ -26,6 +26,8 @@ const TABLES = [
   "review_diff",
   "review_plan",
   "review_question",
+  "review_recent",
+  "review_repo",
   "review_viewed",
   "setting",
   "steward_action",
@@ -60,7 +62,7 @@ describe("opening", () => {
     expect(pragma("journal_mode")).toBe("wal");
     expect(pragma("foreign_keys")).toBe(1);
     expect(pragma("busy_timeout")).toBe(5000);
-    expect(pragma("user_version")).toBe(22);
+    expect(pragma("user_version")).toBe(23);
     const names = (
       ax.db
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
@@ -81,7 +83,7 @@ describe("opening", () => {
     a.close();
     const b = openDatabase(path);
     expect(b.getTopic("keep").title).toBe("keep");
-    expect(Object.values(b.db.prepare("PRAGMA user_version").get() as object)[0]).toBe(22);
+    expect(Object.values(b.db.prepare("PRAGMA user_version").get() as object)[0]).toBe(23);
     b.close();
   });
 
@@ -113,7 +115,7 @@ describe("opening", () => {
     );
     raw.close();
     const ax = openDatabase(path);
-    expect(Object.values(ax.db.prepare("PRAGMA user_version").get() as object)[0]).toBe(22);
+    expect(Object.values(ax.db.prepare("PRAGMA user_version").get() as object)[0]).toBe(23);
     const links = ax.getTopic("t").links;
     expect(links).toHaveLength(1);
     expect(links[0]).toMatchObject({ label: "A", description: null });
@@ -142,7 +144,7 @@ describe("opening", () => {
     );
     raw.close();
     const ax = openDatabase(path);
-    expect(Object.values(ax.db.prepare("PRAGMA user_version").get() as object)[0]).toBe(22);
+    expect(Object.values(ax.db.prepare("PRAGMA user_version").get() as object)[0]).toBe(23);
     const t = ax.getTopic("t");
     expect(t).toMatchObject({ title: "T", favorite: false, deskHidden: false, deskOrder: null });
     expect(t.threads[0]).toMatchObject({
@@ -201,7 +203,7 @@ describe("opening", () => {
     raw.close();
 
     const ax = openDatabase(path);
-    expect(Object.values(ax.db.prepare("PRAGMA user_version").get() as object)[0]).toBe(22);
+    expect(Object.values(ax.db.prepare("PRAGMA user_version").get() as object)[0]).toBe(23);
     expect(ax.db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     const entries = ax.listEntries("t");
     expect(entries.map((e) => [e.id, e.author, e.body, e.threadId, e.correctsEntryId])).toEqual([
@@ -276,7 +278,7 @@ describe("opening", () => {
     raw.close();
 
     const ax = openDatabase(path);
-    expect(Object.values(ax.db.prepare("PRAGMA user_version").get() as object)[0]).toBe(22);
+    expect(Object.values(ax.db.prepare("PRAGMA user_version").get() as object)[0]).toBe(23);
     expect(ax.db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     expect(ax.getStewardItem(1)).toMatchObject({
       promotion: "simple",
@@ -322,7 +324,7 @@ describe("opening", () => {
     raw.close();
 
     const ax = openDatabase(path);
-    expect(Object.values(ax.db.prepare("PRAGMA user_version").get() as object)[0]).toBe(22);
+    expect(Object.values(ax.db.prepare("PRAGMA user_version").get() as object)[0]).toBe(23);
     expect(ax.getApproval(3)).toMatchObject({
       toolName: "Bash",
       decision: "allow",
@@ -357,7 +359,7 @@ describe("opening", () => {
     raw.close();
 
     const ax = openDatabase(path);
-    expect(Object.values(ax.db.prepare("PRAGMA user_version").get() as object)[0]).toBe(22);
+    expect(Object.values(ax.db.prepare("PRAGMA user_version").get() as object)[0]).toBe(23);
     expect(ax.getTask("t", "S1")).toMatchObject({ title: "Core", status: "wip", size: null });
     expect(ax.updateTask("t", "S1", { size: "L" }, { kind: "owner" }).size).toBe("L");
     expect(() => ax.db.exec("UPDATE task SET size = 'XXL'")).toThrow(/CHECK/);
@@ -428,9 +430,9 @@ describe("opening", () => {
         );
       });
     const results = await Promise.all(Array.from({ length: 6 }, run));
-    expect(results).toEqual(Array(6).fill("22 wal"));
+    expect(results).toEqual(Array(6).fill("23 wal"));
     const ax = openDatabase(path);
-    expect(Object.values(ax.db.prepare("PRAGMA user_version").get() as object)[0]).toBe(22);
+    expect(Object.values(ax.db.prepare("PRAGMA user_version").get() as object)[0]).toBe(23);
     ax.close();
   }, 60_000);
 });

@@ -101,6 +101,43 @@ export interface LocalRepo {
 }
 
 /** `GET /api/review/local/suggestions`. */
+/** A repo on the Repos tab (spec 10, Repos and Recent). `key` is `<platform>:<host>/<project>`. */
+export interface ReviewRepoItem {
+  key: string;
+  platform: "github" | "gitlab";
+  host: string;
+  project: string;
+  /** `owner/repo` on github.com, else with its host. */
+  label: string;
+  addedAt: string;
+  usedAt: string;
+}
+
+/** An open PR or MR of a repo. */
+export interface OpenPrItem {
+  id: string;
+  number: number;
+  title: string;
+  author: string;
+  draft: boolean;
+  createdAt: string;
+  updatedAt: string;
+  url: string;
+}
+
+/** A PR the owner opened on the Review page, newest first. */
+export interface RecentPrItem {
+  id: string;
+  repo: string;
+  repoLabel: string;
+  number: number;
+  title: string;
+  author: string;
+  state: string;
+  draft: boolean;
+  openedAt: string;
+}
+
 export interface LocalSuggestion {
   repo: string;
   name: string;

@@ -37,6 +37,8 @@ export function askOptions() {
   };
 }
 
+const repoBody = z.strictObject({ repo: z.string().min(1).max(1000) });
+
 const pathsBody = z.strictObject({
   paths: z.array(z.string().min(1).max(4096)).max(MAX_PATHS),
 });
@@ -129,6 +131,32 @@ export function registerReviewRoutes(
     }
     return platformErrors(c, async () => ({ paths: await service.localApi.paths(r.data.paths) }));
   });
+
+  // The repo list and Recent tab (spec 10, Repos and Recent). Before `/api/review/:id` too.
+  app.get("/api/review/repos", (c) => c.json({ repos: service.repos.list() }));
+
+  app.post("/api/review/repos", async (c) => {
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      throw new AxiomError("validation", "request body must be valid JSON");
+    }
+    const r = repoBody.safeParse(body);
+    if (!r.success) throw new AxiomError("validation", "repo is required");
+    return c.json({ repo: service.repos.add(r.data.repo) }, 201);
+  });
+
+  app.delete("/api/review/repos", (c) => {
+    service.repos.remove(c.req.query("repo") ?? "");
+    return c.json({ removed: true });
+  });
+
+  app.get("/api/review/repos/prs", (c) =>
+    platformErrors(c, () => service.repos.openPrs(c.req.query("repo") ?? "")),
+  );
+
+  app.get("/api/review/recent", (c) => c.json({ recent: service.repos.recent() }));
 
   app.get("/api/review/settings", (c) => {
     const s = settings();

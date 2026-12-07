@@ -14,6 +14,9 @@ import type {
   AnyReviewData,
   LocalRepo,
   LocalSuggestion,
+  OpenPrItem,
+  RecentPrItem,
+  ReviewRepoItem,
   ReviewViewName,
   ViewedMark,
 } from "./review/types";
@@ -743,6 +746,17 @@ export const api = {
     request<LocalRepo>("GET", `/api/review/local/repo?path=${enc(path)}`),
   localSuggestions: () =>
     request<{ repos: LocalSuggestion[] }>("GET", "/api/review/local/suggestions"),
+  reviewRepos: () => request<{ repos: ReviewRepoItem[] }>("GET", "/api/review/repos"),
+  addReviewRepo: (repo: string) =>
+    request<{ repo: ReviewRepoItem }>("POST", "/api/review/repos", { repo }),
+  removeReviewRepo: (key: string) =>
+    request<{ removed: true }>("DELETE", `/api/review/repos?repo=${enc(key)}`),
+  reviewRepoPrs: (key: string) =>
+    request<{ repo: ReviewRepoItem; prs: OpenPrItem[] }>(
+      "GET",
+      `/api/review/repos/prs?repo=${enc(key)}`,
+    ),
+  reviewRecent: () => request<{ recent: RecentPrItem[] }>("GET", "/api/review/recent"),
   reviewViewed: (id: string) => request<ViewedMark[]>("GET", `/api/review/${enc(id)}/viewed`),
   setReviewViewed: (id: string, viewed: boolean, files: { path: string; contentKey: string }[]) =>
     request<ViewedMark[]>("PUT", `/api/review/${enc(id)}/viewed`, { viewed, files }),

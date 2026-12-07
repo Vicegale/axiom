@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  parseReviewRepo,
   parseReviewTarget,
   type RemoteReviewTarget,
   reviewFilesUrl,
+  reviewRepoLabel,
   reviewWebUrl,
   validBranchName,
 } from "./review-id.js";
@@ -193,5 +195,52 @@ describe("local ids", () => {
   it("is not a PR link, and PR links are unchanged", () => {
     expect(parseReviewTarget("https://github.com/cli/cli/pull/12")?.platform).toBe("github");
     expect(parseReviewTarget("local:/a")?.platform).toBe("local");
+  });
+});
+
+describe("review repos", () => {
+  const key = (s: string) => parseReviewRepo(s)?.key ?? null;
+  it("reads owner/repo, keys, PR links and repo URLs", () => {
+    expect(parseReviewRepo("acme/app")).toEqual({
+      key: "github:github.com/acme/app",
+      platform: "github",
+      host: "github.com",
+      project: "acme/app",
+    });
+    expect(key(" acme/app.git ")).toBe("github:github.com/acme/app");
+    expect(key("https://github.com/acme/app/pull/12/files")).toBe("github:github.com/acme/app");
+    expect(key("github:acme/app#3")).toBe("github:github.com/acme/app");
+    expect(key("https://github.com/acme/app")).toBe("github:github.com/acme/app");
+    expect(key("https://github.com/acme/app/tree/main/src")).toBe("github:github.com/acme/app");
+    expect(key("https://ghe.corp.io/acme/app")).toBe("github:ghe.corp.io/acme/app");
+    expect(key("github:ghe.corp.io/acme/app")).toBe("github:ghe.corp.io/acme/app");
+    expect(key("https://gitlab.com/grp/sub/proj")).toBe("gitlab:gitlab.com/grp/sub/proj");
+    expect(key("https://gitlab.com/grp/proj/-/merge_requests/4")).toBe(
+      "gitlab:gitlab.com/grp/proj",
+    );
+    expect(key("https://gitlab.com/grp/proj/-/tree/main")).toBe("gitlab:gitlab.com/grp/proj");
+    expect(key("gitlab:git.corp.io/grp/proj")).toBe("gitlab:git.corp.io/grp/proj");
+  });
+
+  it("refuses what is not a repo", () => {
+    for (const bad of [
+      "",
+      "acme",
+      "a/b/c",
+      "github:acme",
+      "gitlab:host/onlyone",
+      "ftp://x/a/b",
+      "local:/x",
+      "https://github.com/acme",
+    ]) {
+      expect(parseReviewRepo(bad)).toBeNull();
+    }
+  });
+
+  it("labels github.com repos without their host", () => {
+    expect(reviewRepoLabel(parseReviewRepo("acme/app") as never)).toBe("acme/app");
+    expect(reviewRepoLabel(parseReviewRepo("gitlab:gitlab.com/g/p") as never)).toBe(
+      "gitlab.com/g/p",
+    );
   });
 });

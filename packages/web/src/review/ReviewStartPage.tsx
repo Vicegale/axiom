@@ -7,13 +7,15 @@ import { useShell } from "../layouts/shared/useShell";
 import { loadBase, loadMode, localId, type StartMode, saveBase, saveMode } from "./lib/localPrefs";
 import { parseReviewTarget } from "./lib/review-id";
 import { ReviewBar } from "./ReviewBar";
+import { RecentPanel, ReposPanel } from "./StartLists";
 import type { LocalRepo, LocalSuggestion } from "./types";
 import "../styles/review.css";
 
 /**
- * `/review`: two ways in (spec 10, Local reviews: Way in). A PR or MR link (or a raw id, `local:`
- * ones too) opens its review; a Local repo is a path, a branch and the branch it is compared with.
- * The mode is remembered per browser.
+ * `/review`: the ways in (spec 10, Local reviews: Way in; Repos and Recent). A PR or MR link (or
+ * a raw id, `local:` ones too) opens its review; Repos lists a repo's open PRs; Recent, the PRs
+ * opened here; a Local repo is a path, a branch and the branch it is compared with. The mode is
+ * remembered per browser.
  */
 export function ReviewStartPage() {
   useShell();
@@ -28,13 +30,20 @@ export function ReviewStartPage() {
     <div className="rv-app rv-start">
       <SkipLink />
       <ReviewBar />
-      <main className="rv-start-main" id="main" tabIndex={-1} aria-label="Open a review">
+      <main
+        className={`rv-start-main${mode === "repos" || mode === "recent" ? " lists" : ""}`}
+        id="main"
+        tabIndex={-1}
+        aria-label="Open a review"
+      >
         <div className="rv-start-box">
           <fieldset className="rv-modes">
             <legend className="sr-only">What to open</legend>
             {(
               [
                 ["link", "PR or MR link"],
+                ["repos", "Repos"],
+                ["recent", "Recent"],
                 ["local", "Local repo"],
               ] as const
             ).map(([m, label]) => (
@@ -49,7 +58,15 @@ export function ReviewStartPage() {
               </label>
             ))}
           </fieldset>
-          {mode === "link" ? <LinkForm /> : <LocalForm />}
+          {mode === "link" ? (
+            <LinkForm />
+          ) : mode === "repos" ? (
+            <ReposPanel />
+          ) : mode === "recent" ? (
+            <RecentPanel />
+          ) : (
+            <LocalForm />
+          )}
         </div>
       </main>
     </div>

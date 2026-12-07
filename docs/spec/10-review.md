@@ -30,6 +30,7 @@ You open a PR or MR by pasting its URL. The changed files sit on the left, group
 15. **Questions on local reviews** (owner, 2026-12-03): Claude Code answers inside the owner's real worktree (Read, Grep and Glob only) when the review shows uncommitted changes; T3, and Claude Code otherwise, answer in a throwaway copy of exactly what the page shows. T3's clean-check reset never runs in the owner's worktree.
 16. **Links from the tracker** (owner, 2026-12-03): on the Desk card, the Tracker's table rows and a topic's detail page, wherever a repository or worktree path or a branch name is shown, it becomes a link to its local review. Only paths on this machine (owner, 2026-12-03: current machine only); links whose path is not here keep showing as plain text.
 17. **No topic cap on reading plans** (owner, 2026-12-04): Baton's limit of min(files, max(5, ceil(files/3))) topics is dropped; the prompt still asks for few topics, but a plan with more is kept instead of rejected.
+18. **Repos and Recent** (owner, 2026-12-07: "On the Review section, I'd like to keep track of distinct repos for which I search for PRs. Using this, I'd like the option of picking a repo from the list (or removing a repo from the list), and then seeing the open PRs for that repo, along with their author, in a list. In a separate tab, a list of recently open PRs"; answers the same day: Recent is the PRs the owner opened in Review; repos are added both automatically and by typing). Amends Decision 3: the way in has four tabs, **PR or MR link**, **Repos**, **Recent**, **Local repo**. See "Repos and Recent" below.
 
 ## Behaviour
 
@@ -101,6 +102,13 @@ Under `/api/review/`, as B13 without the `{viewer}` path segments, the progress 
 ### Settings [B15]
 
 On Axiom's Settings page, a **Review** section (Decision 9): AI on or off (default on, since the owner's Claude Code login is always present), model and effort for the reading plan (default Sonnet, medium), per-call timeout (default 5 min). Question models are picked on the ask box (Decision 10). The patch limits stay constants. Review Claude Code calls run one at a time in their own queue, separate from Steward's.
+
+### Repos and Recent (Decision 18)
+
+- **Repos.** Axiom keeps the repos the owner looks for PRs in (`review_repo`, migration 0023, keyed `<platform>:<host>/<project>`). Opening a PR or MR adds its repo, or moves it to the top (most recently used first). The owner can also add one by typing `owner/repo` (github.com), a key, a repo's web URL (GitHub when the host has no "gitlab" in it and there are two path segments; GitLab otherwise), or any PR or MR link; and remove one with its ×. Removing a repo leaves its PRs in Recent.
+- Picking a repo (remembered per browser) lists its open PRs or MRs, newest-updated first, up to 100: number, title, author, a draft tag and when it was last updated. Each row opens its review; Refresh reads the list again. GitHub: `gh api --hostname <host> repos/<o>/<r>/pulls?state=open&sort=updated&direction=desc&per_page=100`; GitLab: `glab api --hostname <host> projects/<id>/merge_requests?state=opened&order_by=updated_at&sort=desc&per_page=100`. GET only (Decision 2). A repo the CLI cannot read shows the plain message ("no such repo, or your gh login has no access to it").
+- **Recent.** The PRs and MRs the owner opened on the Review page (`review_recent`), newest first, the latest 50: title, repo and number, a draft or closed/merged tag, author, and when it was opened here. Local reviews are not listed. Neither table is pruned by age.
+- **API:** `GET /api/review/repos`, `POST /api/review/repos {repo}` (201; 400 when it is not a repo), `DELETE /api/review/repos?repo=<key>` (404 when absent), `GET /api/review/repos/prs?repo=<key>` (`{repo, prs}`; 502 on a platform failure), `GET /api/review/recent`.
 
 ### Local reviews (Decisions 12–16)
 

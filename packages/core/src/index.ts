@@ -46,9 +46,18 @@ export type {
   RemotePlatformName,
   RemoteReviewTarget,
   ReviewPlatformName,
+  ReviewRepo,
   ReviewTarget,
 } from "./review-id.js";
-export { parseReviewTarget, reviewFilesUrl, reviewWebUrl, validBranchName } from "./review-id.js";
+export {
+  parseReviewRepo,
+  parseReviewTarget,
+  reviewFilesUrl,
+  reviewRepoLabel,
+  reviewRepoOf,
+  reviewWebUrl,
+  validBranchName,
+} from "./review-id.js";
 export * as rules from "./rules.js";
 export * from "./rules.js";
 export * from "./schemas.js";

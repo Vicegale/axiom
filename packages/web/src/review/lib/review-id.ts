@@ -193,3 +193,66 @@ export function reviewWebUrl(t: RemoteReviewTarget): string {
 export function reviewFilesUrl(t: RemoteReviewTarget): string {
   return t.platform === "github" ? `${reviewWebUrl(t)}/files` : `${reviewWebUrl(t)}/diffs`;
 }
+
+/**
+ * A repo or GitLab project the owner looks for PRs in (spec 10, Repos). `key` is
+ * `<platform>:<host>/<project>`, as `review_content.repo` spells it.
+ */
+export interface ReviewRepo {
+  key: string;
+  platform: RemotePlatformName;
+  host: string;
+  project: string;
+}
+
+function repo(platform: RemotePlatformName, host: string, project: string): ReviewRepo {
+  return { key: `${platform}:${host}/${project}`, platform, host, project };
+}
+
+/** The repo a PR or MR belongs to. */
+export function reviewRepoOf(t: RemoteReviewTarget): ReviewRepo {
+  return repo(t.platform, t.host, t.project);
+}
+
+/** How the owner writes a repo: `owner/repo` (github.com) or with its host, for showing it. */
+export function reviewRepoLabel(r: ReviewRepo): string {
+  return r.platform === "github" && r.host === GITHUB_HOST ? r.project : `${r.host}/${r.project}`;
+}
+
+/**
+ * What the owner may type to add a repo: `owner/repo` (github.com); a key (`github:<host>/<o>/<r>`,
+ * `gitlab:<host>/<group>/…/<project>`); any PR or MR link or id (its repo); or a repo's web URL,
+ * which is GitHub when it has exactly two path segments after a host without "gitlab" in it, and
+ * GitLab otherwise. Null for anything else.
+ */
+export function parseReviewRepo(input: string): ReviewRepo | null {
+  const s = input.trim().replace(/\.git$/, "");
+  if (s === "") return null;
+  const pr = parseReviewTarget(s);
+  if (pr && pr.platform !== "local") return reviewRepoOf(pr);
+  const key = /^(github|gitlab):(.+)$/.exec(s);
+  if (key) {
+    const segs = (key[2] as string).split("/");
+    const platform = key[1] as RemotePlatformName;
+    const [host, ...rest] = segs;
+    if (!host || !HOST.test(host) || !rest.every((x) => SEGMENT.test(x))) return null;
+    if (platform === "github" ? rest.length !== 2 : rest.length < 2) return null;
+    return repo(platform, host.toLowerCase(), rest.join("/"));
+  }
+  if (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(s)) return repo("github", GITHUB_HOST, s);
+  let url: URL;
+  try {
+    url = new URL(s);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  const host = url.host.toLowerCase();
+  const segs = url.pathname.split("/").filter((x) => x !== "");
+  const dash = segs.indexOf("-");
+  const path = dash >= 0 ? segs.slice(0, dash) : segs;
+  if (!host || !path.every((x) => SEGMENT.test(x))) return null;
+  const gitlab = dash >= 0 || host.includes("gitlab");
+  if (!gitlab) return path.length >= 2 ? repo("github", host, path.slice(0, 2).join("/")) : null;
+  return path.length >= 2 ? repo("gitlab", host, path.join("/")) : null;
+}

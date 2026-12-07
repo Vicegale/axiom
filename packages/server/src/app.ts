@@ -99,6 +99,8 @@ export interface AppContext {
   ghCli?: string;
   glabCli?: string;
   reviewPlatformFor?: ConstructorParameters<typeof ReviewService>[0]["platformFor"];
+  /** Test seam: a repo's open PRs on the Review page's Repos tab. */
+  reviewOpenPrLister?: ConstructorParameters<typeof ReviewService>[0]["openPrLister"];
   /** Test seam: where question checkouts clone from (default `https://<host>/<project>.git`). */
   reviewRemoteUrl?: ConstructorParameters<typeof RepoCheckouts>[0]["remoteUrl"];
 }
@@ -1216,6 +1218,7 @@ export function createApp(ctx: AppContext): Hono {
     ghCli: ctx.ghCli ?? findGh(),
     glabCli: ctx.glabCli ?? findGlab(),
     platformFor: ctx.reviewPlatformFor,
+    openPrLister: ctx.reviewOpenPrLister,
   });
   /** One review Claude Code call at a time, apart from Steward's queue (ADR 0009); R7 shares it. */
   const reviewQueue = new ReviewCallQueue();

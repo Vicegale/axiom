@@ -28,6 +28,7 @@ import {
   ReviewPlatformError,
   tooLarge,
 } from "./platform.js";
+import { cliOpenPrLister, type OpenPrLister, ReviewRepos } from "./repos.js";
 
 export type ReviewView = "real" | "effective";
 
@@ -71,6 +72,8 @@ export interface ReviewServiceOptions {
   timeoutMs?: number;
   /** The `git` binary of local reviews (default: `git` on PATH). */
   gitBin?: string;
+  /** Test seam: lists a repo's open PRs instead of `gh` / `glab`. */
+  openPrLister?: OpenPrLister;
 }
 
 /** Local reads kept for plans and questions. */
@@ -103,9 +106,18 @@ export function sortFiles(files: ReviewFile[]): ReviewFile[] {
 export class ReviewService {
   /** The `/api/review/local/*` reads (repo, suggestions, paths). */
   readonly localApi: LocalApi;
+  /** The repo list and Recent tab (spec 10, Repos and Recent). */
+  readonly repos: ReviewRepos;
 
   constructor(private readonly o: ReviewServiceOptions) {
     this.localApi = new LocalApi({ db: o.db, now: o.now, gitBin: o.gitBin });
+    this.repos = new ReviewRepos({
+      db: o.db,
+      now: o.now,
+      listOpen:
+        o.openPrLister ??
+        cliOpenPrLister({ ghCli: o.ghCli, glabCli: o.glabCli, timeoutMs: o.timeoutMs }),
+    });
   }
 
   /** Parses the route's id; anything but a review id is a 400. */
@@ -249,6 +261,7 @@ export class ReviewService {
   ): Promise<{ pr: PrDetails; diff: ReviewDiff }> {
     return this.call(t, async (platform) => {
       const pr = await platform.details();
+      this.repos.opened(pr);
       const real = async () =>
         this.stored(t.id, pr.headSha, "real", "") ?? (await this.fetchReal(platform, pr));
       if (view === "real") return { pr, diff: await real() };
