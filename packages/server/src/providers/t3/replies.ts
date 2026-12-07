@@ -11,20 +11,45 @@ export function defaultT3Cli(): string {
   return join(homedir(), ".t3", "bin", "t3");
 }
 
-/** The text of the last assistant message in `t3 thread show --json` output, or null. */
-export function lastAssistantText(json: string): string | null {
+/**
+ * The last assistant message in `t3 thread show --json` output and the owner's message of the
+ * same run (T3 gives both a `runId`; without one, the nearest user message before the reply).
+ * `prompt` is null when the window holds no such message.
+ */
+export function lastExchange(json: string): { reply: string; prompt: string | null } | null {
   const data: unknown = JSON.parse(json);
   const root = (data ?? {}) as { messages?: unknown; thread?: { messages?: unknown } };
   const messages = Array.isArray(root.messages) ? root.messages : root.thread?.messages;
   if (!Array.isArray(messages)) return null;
+  type Msg = { role?: unknown; text?: unknown; runId?: unknown } | null;
+  const text = (m: Msg) =>
+    m && typeof m.text === "string" && m.text.trim() !== "" ? m.text : null;
   for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i] as { role?: unknown; text?: unknown } | null;
-    if (m && m.role === "assistant" && typeof m.text === "string" && m.text.trim() !== "") {
-      return m.text;
+    const m = messages[i] as Msg;
+    if (m?.role !== "assistant" || text(m) === null) continue;
+    const run = typeof m.runId === "string" ? m.runId : null;
+    for (let j = i - 1; j >= 0; j--) {
+      const u = messages[j] as Msg;
+      if (u?.role !== "user" || text(u) === null) continue;
+      const uRun = typeof u.runId === "string" ? u.runId : null;
+      if (run === null || uRun === null || uRun === run) {
+        return { reply: text(m) as string, prompt: text(u) };
+      }
+      break; // the nearest user message belongs to another run
     }
+    return { reply: text(m) as string, prompt: null };
   }
   return null;
 }
+
+/** The text of the last assistant message in `t3 thread show --json` output, or null. */
+export function lastAssistantText(json: string): string | null {
+  return lastExchange(json)?.reply ?? null;
+}
+
+/** Messages read per fetch; a long turn is read again with the larger window to find its start. */
+const WINDOW = 40;
+const WIDE_WINDOW = 400;
 
 function runT3(cli: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -84,20 +109,27 @@ export class T3ReplyFetcher {
         }
         let ok = true;
         try {
-          const text = lastAssistantText(
-            await runT3(this.cli(), [
+          const show = (n: number) =>
+            runT3(this.cli(), [
               "thread",
               "show",
               th.providerThreadId,
               "--messages",
-              "1",
+              String(n),
               "--json",
-            ]),
-          );
-          if (text !== null) {
+            ]);
+          let found = lastExchange(await show(WINDOW));
+          if (found && found.prompt === null)
+            found = lastExchange(await show(WIDE_WINDOW)) ?? found;
+          if (found !== null) {
             const before = this.ax.getThread(th.id).lastReplyAt;
-            this.ax.setThreadReply(th.id, text);
-            if (this.ax.getThread(th.id).lastReplyAt !== before) stored++;
+            this.ax.setThreadReply(th.id, found.reply);
+            const after = this.ax.getThread(th.id).lastReplyAt;
+            if (after !== before) stored++;
+            // Dated with the reply, so the Desk pairs them (a prompt newer than the reply is hidden).
+            if (found.prompt !== null && after !== null) {
+              this.ax.setThreadPrompt(th.id, found.prompt, after);
+            }
           }
         } catch (e) {
           ok = false;

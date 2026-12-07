@@ -317,7 +317,10 @@ export class FakeServer {
   calls: Call[] = [];
   desk: DeskTopic[] = [];
   /** Full replies by thread id; a missing one is a 404. */
-  replies = new Map<number, { text: string; at: string | null }>();
+  replies = new Map<
+    number,
+    { text: string; at: string | null; prompt?: { text: string; at: string } | null }
+  >();
   /** Pending requests by thread id (GET /api/threads/:id/requests). */
   requests = new Map<number, PendingRequest[]>();
   /** How many answer / decision calls answer 502 before one succeeds. */

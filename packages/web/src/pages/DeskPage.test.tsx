@@ -308,6 +308,30 @@ describe("the Desk", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("shows the owner's message folded above the reply, and links T3 threads to the app", async () => {
+    const th = server.desk[0]?.threads.find((t) => t.id === 2);
+    if (!th) throw new Error("no thread 2");
+    th.openUrl = "t3code://threads/env-1/th-2";
+    const r = server.replies.get(2);
+    if (!r) throw new Error("no reply 2");
+    server.replies.set(2, {
+      ...r,
+      prompt: { text: "\nPlan the export\nand list the steps", at: "2026-01-01T00:00:00.000Z" },
+    });
+    start();
+    const alpha = within(await screen.findByRole("article", { name: "Alpha" }));
+    const open = alpha.getByRole("link", { name: /in T3$/ });
+    expect(open.getAttribute("href")).toBe("t3code://threads/env-1/th-2");
+    fireEvent.click(alpha.getByRole("button", { name: /Latest reply/ }));
+    await alpha.findByText("done");
+    const fold = alpha.getByText("Your message").closest("details");
+    expect(fold?.open).toBe(false);
+    expect(alpha.getByText("Plan the export")).toBeTruthy(); // its first line, in the summary
+    expect(alpha.getByRole("region", { name: "Your message" }).textContent).toBe(
+      "\nPlan the export\nand list the steps",
+    );
+  });
+
   it("the composer is a collapsed bar on every card until asked for", async () => {
     start();
     const alpha = within(await screen.findByRole("article", { name: "Alpha" }));

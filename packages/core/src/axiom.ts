@@ -149,6 +149,8 @@ export const STEWARD_CHECK_INTERVAL_MS = 10 * 60_000;
 
 /** The longest reply kept on a thread, in characters. */
 export const MAX_REPLY_CHARS = 200_000;
+/** The owner's message is kept up to this many characters (a paste can be long). */
+export const MAX_PROMPT_CHARS = 50_000;
 
 /** The longest activity line kept on a thread, in characters. */
 export const MAX_ACTIVITY_CHARS = 300;
@@ -1247,6 +1249,33 @@ export class Axiom {
       at ?? this.iso(),
       threadId,
     );
+  }
+
+  /**
+   * Stores the owner's latest message to the thread (capped), the one a later reply answers.
+   * Blank text changes nothing. Not a history entry.
+   */
+  setThreadPrompt(threadId: number, text: string, at?: string): void {
+    if (!text.trim()) return;
+    this.threadRow(threadId);
+    const capped = text.length > MAX_PROMPT_CHARS ? text.slice(0, MAX_PROMPT_CHARS) : text;
+    this.run(
+      "UPDATE thread SET last_prompt = ?, last_prompt_at = ? WHERE id = ?",
+      capped,
+      at ?? this.iso(),
+      threadId,
+    );
+  }
+
+  /**
+   * The owner's message behind the latest reply: the stored prompt, unless it is newer than the
+   * reply (the owner sent another one and the answer is not in yet).
+   */
+  threadReplyPrompt(threadId: number): { text: string; at: string } | null {
+    const th = this.threadRow(threadId);
+    if (th.lastPrompt === null || th.lastPromptAt === null) return null;
+    if (th.lastReplyAt !== null && th.lastPromptAt > th.lastReplyAt) return null;
+    return { text: th.lastPrompt, at: th.lastPromptAt };
   }
 
   /** Stores the summary of the reply made at `replyAt`. Ephemeral: overwrites the last one. */

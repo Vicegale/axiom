@@ -98,6 +98,9 @@
 .dk-thread { display: flex; align-items: center; gap: 0.5rem; min-width: 0; font-size: 0.75rem; color: var(--meta); }
 .dk-thread-l { flex: none; }
 .dk-thread-one { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-open-t3 { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.0625rem 0.375rem; border: 1px solid var(--line); border-radius: var(--radius); color: var(--text-2); text-decoration: none; font-size: 0.6875rem; }
+.dk-open-t3:hover { color: var(--text); border-color: var(--line-strong); }
+.dk-open-t3 svg { width: 0.75rem; height: 0.75rem; }
 /* The thread picker: a field-like button that opens a soft floating list of thread titles. */
 .dk-tp {
   position: relative; display: flex; flex: 1; align-items: center; gap: 0.5rem; min-width: 0; height: 1.875rem;
@@ -232,6 +235,16 @@
   background: none; border: 0; border-top: 1px solid var(--line); color: var(--text-2); font-size: 0.75rem; cursor: pointer;
 }
 .dk-reply-toggle:hover { color: var(--text); }
+/* the owner's own message above the reply, folded to its first line */
+.dk-prompt { margin-bottom: 0.375rem; font-size: 0.75rem; }
+.dk-prompt summary { display: flex; gap: 0.5rem; align-items: baseline; min-width: 0; cursor: pointer; color: var(--text-2); border-radius: 0.1875rem; }
+.dk-prompt summary:hover { color: var(--text); }
+.dk-prompt summary::before { content: "▸"; flex: none; color: var(--meta); }
+.dk-prompt[open] summary::before { content: "▾"; }
+.dk-prompt-l { flex: none; font: 500 0.625rem/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--meta); }
+.dk-prompt-first { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-prompt[open] .dk-prompt-first { display: none; }
+.dk-prompt-text { margin-top: 0.25rem; max-height: 12rem; overflow: auto; padding: 0.375rem 0.625rem; border-left: 2px solid var(--line-strong); color: var(--text-2); font-size: 0.78125rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .dk-md { max-height: 22rem; overflow: auto; padding: 0.5rem 0.625rem; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); overflow-wrap: anywhere; }
 .dk-md > :first-child { margin-top: 0; }
 .dk-md > :last-child { margin-bottom: 0; }

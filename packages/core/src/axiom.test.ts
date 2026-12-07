@@ -813,6 +813,29 @@ describe("the Desk: replies, summaries, arrangement", () => {
     expect(ax.listEntries("demo")).toHaveLength(before);
   });
 
+  it("stores the owner's message and pairs it with the reply it led to", () => {
+    const { thread } = topicWithThread(ax);
+    const before = ax.listEntries("demo").length;
+    ax.setThreadPrompt(thread.id, "  ");
+    expect(ax.threadReplyPrompt(thread.id)).toBeNull();
+    ax.setThreadPrompt(thread.id, "fix the build", "2026-01-01T00:00:00.000Z");
+    // No reply yet: the message is the one the coming reply answers.
+    expect(ax.threadReplyPrompt(thread.id)).toEqual({
+      text: "fix the build",
+      at: "2026-01-01T00:00:00.000Z",
+    });
+    ax.setThreadReply(thread.id, "fixed", "2026-01-01T00:05:00.000Z");
+    expect(ax.threadReplyPrompt(thread.id)?.text).toBe("fix the build");
+    // A newer message whose answer is not in yet is not shown with the old reply.
+    ax.setThreadPrompt(thread.id, "now deploy", "2026-01-01T00:06:00.000Z");
+    expect(ax.threadReplyPrompt(thread.id)).toBeNull();
+    ax.setThreadReply(thread.id, "deployed", "2026-01-01T00:09:00.000Z");
+    expect(ax.threadReplyPrompt(thread.id)?.text).toBe("now deploy");
+    ax.setThreadPrompt(thread.id, "p".repeat(60_000), "2026-01-01T00:00:00.000Z");
+    expect(ax.getThread(thread.id).lastPrompt).toHaveLength(50_000);
+    expect(ax.listEntries("demo")).toHaveLength(before);
+  });
+
   it("stores the activity line: one line, capped at 300, no history, nothing else bumped", () => {
     const { thread } = topicWithThread(ax);
     const before = ax.listEntries("demo").length;

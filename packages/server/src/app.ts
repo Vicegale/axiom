@@ -313,7 +313,7 @@ export function createApp(ctx: AppContext): Hono {
     return {
       ...d,
       // The full reply is fetched on its own (GET /api/threads/:id/reply).
-      threads: d.threads.map(({ lastReply, ...th }) => ({
+      threads: d.threads.map(({ lastReply, lastPrompt, ...th }) => ({
         ...th,
         hasReply: lastReply !== null,
         open: threadOpen(th),
@@ -519,6 +519,8 @@ export function createApp(ctx: AppContext): Hono {
       // Questions and permission requests waiting on the owner (the card fetches them when > 0).
       pendingRequests: pendingRequestCount(t),
       hasReply: t.lastReply !== null,
+      // The T3 desktop app's link to the thread (null for other providers or an unknown environment).
+      openUrl: t.provider === "t3" ? ctx.t3.threadUrl(t.providerThreadId, t.environmentId) : null,
       // A reply newer than its summary, with summaries on and no error: one is being made.
       summaryPending:
         t.lastReply !== null &&
@@ -584,7 +586,8 @@ export function createApp(ctx: AppContext): Hono {
   app.get("/api/threads/:id/reply", (c) => {
     const th = ax.getThread(intParam(c.req.param("id"), "thread id"));
     if (th.lastReply === null) throw new AxiomError("not-found", "this thread has no reply yet");
-    return c.json({ text: th.lastReply, at: th.lastReplyAt });
+    // The owner's message behind it, when Axiom has it (not one sent since).
+    return c.json({ text: th.lastReply, at: th.lastReplyAt, prompt: ax.threadReplyPrompt(th.id) });
   });
 
   app.get("/api/threads/:id/image", async (c) => {

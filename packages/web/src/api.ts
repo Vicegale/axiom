@@ -153,6 +153,8 @@ export interface DeskThread {
   /** The subagents of the current turn, running and finished, oldest first; empty when there are none. */
   subagents: DeskSubagent[];
   hasReply: boolean;
+  /** The T3 desktop app's link to the thread (`t3code://…`); null when it is not a T3 thread. */
+  openUrl?: string | null;
   /** Questions and permission requests waiting on the owner; the card fetches them when above 0. */
   pendingRequests: number;
   /** A newer reply is being summarised (the shown summary, if any, is the previous one). */
@@ -231,6 +233,8 @@ export type RequestAnswers = Record<string, string | string[]>;
 export interface ThreadReply {
   text: string;
   at: string | null;
+  /** The owner's message the reply answers, when Axiom has it. */
+  prompt?: { text: string; at: string } | null;
 }
 
 export interface LinkItem {

@@ -265,6 +265,8 @@ export function runHook(
           if (!thread.title && payload.prompt) {
             axiom.fillThreadTitle(thread.id, payload.prompt.split("\n")[0] ?? "");
           }
+          // The owner's message, shown on the Desk with the reply it leads to.
+          if (payload.prompt) axiom.setThreadPrompt(thread.id, payload.prompt);
           // A new turn: the last one's finished subagents leave the tree.
           axiom.startSubagentTurn(thread.id);
           axiom.threadWorking(thread.id);

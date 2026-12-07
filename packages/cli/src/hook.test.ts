@@ -550,6 +550,15 @@ describe("axiom hook", () => {
     expect(reply()).toBe("First answer"); // empty is ignored
     s.hook("stop", payload("Stop", { last_assistant_message: "Second answer" }));
     expect(reply()).toBe("Second answer");
+    const ax = openDatabase(s.db);
+    try {
+      const th = ax.findThread({ provider: "claude-code", providerThreadId: SID });
+      // The prompt is kept as the owner's message behind the reply.
+      expect(th?.lastPrompt).toBe("do the thing");
+      expect(th ? ax.threadReplyPrompt(th.id)?.text : null).toBe("do the thing");
+    } finally {
+      ax.close();
+    }
     expect(
       s
         .topic()

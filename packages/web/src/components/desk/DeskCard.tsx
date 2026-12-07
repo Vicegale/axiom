@@ -78,6 +78,16 @@ const OPEN =
   "M8 2.5h3.5V6M11.5 2.5 6.5 7.5M10 8.5v2.2a.8.8 0 0 1-.8.8H3.3a.8.8 0 0 1-.8-.8V4.8a.8.8 0 0 1 .8-.8h2.2";
 const GRIP = "M5 3v.01M9 3v.01M5 7v.01M9 7v.01M5 11v.01M9 11v.01";
 
+/** The first non-blank line of a message, for its folded summary. */
+function firstLine(text: string): string {
+  return (
+    text
+      .split("\n")
+      .find((l) => l.trim() !== "")
+      ?.trim() ?? ""
+  );
+}
+
 /** The full reply, fetched when the section is open and again if the thread gets a newer one. */
 function ReplyBody({
   thread,
@@ -96,10 +106,25 @@ function ReplyBody({
   if (error) return <p className="dk-note">Could not load the reply: {error.message}</p>;
   if (!data) return <p className="dk-note">Loading.</p>;
   return (
-    // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be focusable
-    <section className="dk-md dv-prose" tabIndex={0} aria-label="Latest reply">
-      <ReplyMarkdown text={data.text} slug={slug} theme={theme} threadId={thread.id} />
-    </section>
+    <>
+      {data.prompt ? (
+        // The owner's own message, folded: its first line says which one it was.
+        <details className="dk-prompt">
+          <summary>
+            <span className="dk-prompt-l">Your message</span>
+            <span className="dk-prompt-first">{firstLine(data.prompt.text)}</span>
+          </summary>
+          {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be focusable */}
+          <section className="dk-prompt-text" tabIndex={0} aria-label="Your message">
+            {data.prompt.text}
+          </section>
+        </details>
+      ) : null}
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be focusable */}
+      <section className="dk-md dv-prose" tabIndex={0} aria-label="Latest reply">
+        <ReplyMarkdown text={data.text} slug={slug} theme={theme} threadId={thread.id} />
+      </section>
+    </>
   );
 }
 
@@ -449,6 +474,17 @@ export function DeskCard({
         ) : (
           <span className="dk-thread-one">{thread ? threadLabel(thread) : "No threads yet"}</span>
         )}
+        {thread?.openUrl ? (
+          <a
+            className="dk-open-t3"
+            href={thread.openUrl}
+            title="Open this thread in the T3 app"
+            aria-label={`Open ${thread.title ? `"${thread.title}"` : "the thread"} in T3`}
+          >
+            <Icon d={OPEN} />
+            T3
+          </a>
+        ) : null}
       </div>
 
       {thread ? (

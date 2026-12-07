@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { type Actor, type Axiom, openDatabase } from "@axiom/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type RunningServer, type StartServerOptions, startServer } from "./index.js";
-import { lastAssistantText } from "./providers/t3/replies.js";
+import { lastAssistantText, lastExchange } from "./providers/t3/replies.js";
 import { parseSummary, summaryEnv, summaryPrompt } from "./summaries.js";
 import { T3Fixture } from "./test-t3.js";
 
@@ -443,8 +443,10 @@ exit ${exit}`,
     cli.requestProviderRefresh("t3");
     await until(() => state(th.id).lastReply !== null);
     expect(state(th.id).lastReply).toBe("Done: the T3 reply.");
+    expect(state(th.id).lastPrompt).toBe("do it");
+    expect(state(th.id).lastPromptAt).toBe(state(th.id).lastReplyAt);
     expect(readFileSync(join(t3cli, "..", "args"), "utf8").trim()).toBe(
-      "thread show a --messages 1 --json",
+      "thread show a --messages 40 --json",
     );
     cli.requestProviderRefresh("t3");
     await sleep(300);
@@ -475,6 +477,19 @@ exit ${exit}`,
     expect((await api("/api/desk")).status).toBe(200);
   });
 
+  it("gives T3 threads on the Desk a link into the T3 app, and other threads none", async () => {
+    thread("demo", "a", "t3");
+    thread("demo", "cc", "claude-code");
+    await start({ t3Dir: t3.dir });
+    const desk = (await api("/api/desk")).body as {
+      topics: { threads: { provider: string; openUrl: string | null }[] }[];
+    };
+    const urls = Object.fromEntries(
+      (desk.topics[0]?.threads ?? []).map((t) => [t.provider, t.openUrl]),
+    );
+    expect(urls).toEqual({ t3: "t3code://threads/env-test/a", "claude-code": null });
+  });
+
   it("uses the `t3Cli` setting over the default", async () => {
     t3.thread("a").run("a", 1, "running");
     const th = thread("demo", "a", "t3");
@@ -492,6 +507,29 @@ exit ${exit}`,
     ).toBeNull();
     expect(lastAssistantText(JSON.stringify({ thread: { messages: [] } }))).toBeNull();
     expect(() => lastAssistantText("not json")).toThrow();
+  });
+
+  it("pairs the last reply with the owner's message of the same run", () => {
+    const run = (n: number) => `run:thread:a:ordinal:${n}`;
+    const json = JSON.stringify({
+      messages: [
+        { role: "user", runId: run(1), text: "first ask" },
+        { role: "assistant", runId: run(1), text: "first answer" },
+        { role: "user", runId: run(2), text: "second ask" },
+        { role: "assistant", runId: run(2), text: "working on it" },
+        { role: "assistant", runId: run(2), text: "second answer" },
+      ],
+    });
+    expect(lastExchange(json)).toEqual({ reply: "second answer", prompt: "second ask" });
+    // The window starts mid-run: the nearest user message is another run's, so none.
+    const cut = JSON.stringify({
+      messages: [
+        { role: "user", runId: run(1), text: "first ask" },
+        { role: "assistant", runId: run(2), text: "second answer" },
+      ],
+    });
+    expect(lastExchange(cut)).toEqual({ reply: "second answer", prompt: null });
+    expect(lastExchange(messages)).toEqual({ reply: "Done: the T3 reply.", prompt: "do it" });
   });
 });
 
@@ -558,12 +596,19 @@ describe("Desk API", () => {
     cli.setThreadReply(th.id, "# Full\n\nreply", "2026-11-25T10:00:00.000Z");
     expect(await api(`/api/threads/${th.id}/reply`)).toEqual({
       status: 200,
-      body: { text: "# Full\n\nreply", at: "2026-11-25T10:00:00.000Z" },
+      body: { text: "# Full\n\nreply", at: "2026-11-25T10:00:00.000Z", prompt: null },
+    });
+    // With the owner's message behind it.
+    cli.setThreadPrompt(th.id, "write it up", "2026-11-25T09:59:00.000Z");
+    expect((await api(`/api/threads/${th.id}/reply`)).body.prompt).toEqual({
+      text: "write it up",
+      at: "2026-11-25T09:59:00.000Z",
     });
     // The topic detail does not carry the full text.
     const detail = (await api("/api/topics/demo")).body;
     expect(detail.threads[0]).toMatchObject({ hasReply: true });
     expect(detail.threads[0]).not.toHaveProperty("lastReply");
+    expect(detail.threads[0]).not.toHaveProperty("lastPrompt");
   });
 
   it("favourite, hide and reorder work for the owner and validate input", async () => {

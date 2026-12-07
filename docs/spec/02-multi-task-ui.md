@@ -52,6 +52,10 @@ The owner's reference for it is a screen called **Desk** ([docs/design/reference
 - 2026-11-25: Steward also gets a separate section in the UI, holding its questions to the owner and a view of its memory (03). Where it sits and what else it holds: 03 Q31.
 - 2026-11-25: That section is a third view, beside Tracker and Desk. It holds Steward's questions, its memory (viewable and editable) and a chat with Steward (03).
 
+- 2026-12-07 (owner: "In the desk view, I need an option to open the thread in T3 (when appliccable)." and "I also need to see my message (maybe in a collapsible) when opening the Latest Reply dropdown"):
+  - The thread row of a card has a "T3" link for T3 threads that opens the selected thread in the T3 desktop app (`t3code://threads/<environment>/<thread>`, the same link as the topic page and Open in T3 on requests). Other providers get none.
+  - Opening Latest reply shows the owner's message behind it first, folded to its first line under "Your message"; opening it shows the whole message as plain text. Axiom keeps the latest message per thread (`thread.last_prompt`, migration 0022): Claude Code's `UserPromptSubmit` hook, and for T3 the user message of the reply's run, read with the reply. A message newer than the reply (its answer not in yet) is not shown with the old reply.
+
 ## Open questions
 
 1. What is on screen at once?

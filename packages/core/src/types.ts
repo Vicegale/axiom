@@ -89,6 +89,9 @@ export interface Thread {
   /** The latest reply of the agent (Desk). Can be large; API listings leave it out. */
   lastReply: string | null;
   lastReplyAt: string | null;
+  /** The owner's latest message to the thread (Desk); shown with the reply it led to. */
+  lastPrompt: string | null;
+  lastPromptAt: string | null;
   /** The ephemeral summary of that reply, and the reply time it was made from. */
   summaryNow: string | null;
   summaryNext: string | null;
