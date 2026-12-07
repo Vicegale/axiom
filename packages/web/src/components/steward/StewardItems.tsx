@@ -323,7 +323,11 @@ function Meta({ item, now, titleOf }: Pick<Common, "now" | "titleOf"> & { item: 
   );
 }
 
-/** A finding: title (with an "Urgent" tag), body, what Steward did, and where it was found. */
+/**
+ * A finding: title (with an "Urgent" tag), body, what Steward did, and where it was found.
+ * `compact` (Good to know, 03 Decisions 2026-12-07) shows the title as a disclosure: the body and
+ * a prepared fix open under it, so a long list stays one line an item.
+ */
 export function FindingItem({
   item,
   now,
@@ -332,18 +336,43 @@ export function FindingItem({
   onAdopt,
   onDiscard,
   onUndo,
-}: Common & { item: StewardItem; onUndo: (actionId: number) => void }) {
+  compact = false,
+}: Common & { item: StewardItem; onUndo: (actionId: number) => void; compact?: boolean }) {
   const change = statusChange(item);
   const rebase = rebaseInfo(item);
+  const [open, setOpen] = useState(false);
+  const bodyId = useId();
+  const folds = compact && (Boolean(item.body) || item.prepared !== null);
+  const shown = !folds || open;
   return (
-    <li className={`st-item${item.level ? ` lv-${item.level}` : ""}`} id={`st-item-${item.id}`}>
+    <li
+      className={`st-item${item.level ? ` lv-${item.level}` : ""}${compact ? " compact" : ""}`}
+      id={`st-item-${item.id}`}
+    >
       <div className="st-item-main">
         <h3 className="st-item-title">
           {item.level === "urgent" ? <span className="st-lvl">Urgent</span> : null}
-          {item.title}
+          {folds ? (
+            <button
+              type="button"
+              className="st-fold"
+              aria-expanded={open}
+              aria-controls={bodyId}
+              onClick={() => setOpen(!open)}
+            >
+              <span className="st-fold-mark" aria-hidden="true" />
+              {item.title}
+            </button>
+          ) : (
+            item.title
+          )}
         </h3>
-        {item.body ? <p className="st-item-text dim">{item.body}</p> : null}
-        {item.prepared && onAdopt && onDiscard ? (
+        {item.body && shown ? (
+          <p className="st-item-text dim" id={bodyId}>
+            {item.body}
+          </p>
+        ) : null}
+        {shown && item.prepared && onAdopt && onDiscard ? (
           <FixBlock fix={item.prepared} onAdopt={onAdopt} onDiscard={onDiscard} />
         ) : null}
         {change && item.action ? (

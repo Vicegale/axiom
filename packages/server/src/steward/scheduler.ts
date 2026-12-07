@@ -182,7 +182,7 @@ export class Steward {
   // ---- the clock -----------------------------------------------------------
 
   /**
-   * One look at the clock: note that Steward is on, scan for thread stops, poll `gh` when due
+   * One look at the clock: age out old Good to know items, note that Steward is on, scan for thread stops, poll `gh` when due
    * (working hours), start a timer wake when due (working hours). Never throws.
    */
   async tick(): Promise<void> {
@@ -192,6 +192,8 @@ export class Steward {
       const s = this.settings();
       this.beat();
       this.pickUpRequests();
+      // Good to know is news: old info findings leave it, Steward on or off (03, 2026-12-07).
+      this.o.ax.stewardAgeOutInfo(s.goodToKnowDays, { kind: "steward" });
       if (!s.enabled) {
         if (this.enabledSince !== null) this.o.ax.clearStewardHeartbeat();
         this.enabledSince = null;

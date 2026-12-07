@@ -63,6 +63,14 @@
 .st-item-title { font-size: 0.8125rem; font-weight: 500; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .st-item-text { font-size: 0.84375rem; overflow-wrap: anywhere; }
 .st-item-text.dim { color: var(--text-2); font-size: 0.8125rem; }
+/* Good to know: one line an item, the body folds open under its title */
+.st-item.compact { padding-block: 0.4375rem; }
+.st-item.compact .st-item-main { gap: 0.125rem; }
+.st-fold { display: flex; align-items: baseline; gap: 0.375rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 0.1875rem; min-width: 0; overflow-wrap: anywhere; }
+.st-fold:hover { color: var(--text); text-decoration: underline; text-decoration-color: var(--line-strong); }
+.st-fold-mark { flex: none; width: 0.375rem; height: 0.375rem; border-right: 1.5px solid var(--meta); border-bottom: 1.5px solid var(--meta); transform: translateY(-0.125rem) rotate(-45deg); transition: transform 120ms; }
+.st-fold[aria-expanded="true"] .st-fold-mark { transform: translateY(-0.1875rem) rotate(45deg); }
+@media (prefers-reduced-motion: reduce) { .st-fold-mark { transition: none; } }
 .st-meta-line { display: flex; align-items: center; flex-wrap: wrap; gap: 0 0.375rem; font-size: 0.75rem; color: var(--meta); }
 .st-meta-part + .st-meta-part::before { content: "·"; margin-right: 0.375rem; opacity: 0.7; }
 .st-tlink { color: var(--text-2); text-decoration: none; }

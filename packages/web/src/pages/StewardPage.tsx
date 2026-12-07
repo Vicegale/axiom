@@ -357,6 +357,7 @@ export function StewardPage() {
                           onAdopt={adopt}
                           onDiscard={discard}
                           onUndo={(a) => void actions.undoSteward(a)}
+                          compact
                         />
                       ))}
                     </ul>

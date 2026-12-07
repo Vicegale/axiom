@@ -41,6 +41,7 @@ export const STEWARD_DEFAULTS: StewardSettings = {
   dailyCaps: { haiku: 5_000_000, sonnet: 1_500_000, opus: 400_000 },
   stageTimeoutMin: 10,
   memoryCoreTokens: 2000,
+  goodToKnowDays: 3,
   prSignals: [
     "ci failed",
     "changes requested",

@@ -288,7 +288,7 @@ Reply with exactly one JSON object and nothing else:
 {"summary": "<2 to 5 sentences: what changed overall, most important first; say if nothing did>",
  "activity": [{"topic": "<topic slug or null>", "source": "<axiom | git | github | slack | google drive | the connector's name>", "what": "<1 to 3 sentences with the specifics: what, who, numbers, file or ticket names>", "refs": ["<commit, PR, ticket, link or doc title>"]}],
  "unreadable": ["<sources you could not read, with a few words why>"]}
-Keep "activity" to what matters: one item per thing, no repetition of unchanged state.`);
+Keep "activity" to what matters: one item per thing, no repetition of unchanged state. Report facts, not opinions on how the owner works: a draft PR or a topic in \`wip\` is work in progress, so say what changed there, not what is unfinished.`);
   return parts.join("\n\n");
 }
 

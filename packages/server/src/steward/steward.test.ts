@@ -361,6 +361,18 @@ describe("the gh poller", () => {
     // Only enabled signals, only on open PRs.
     expect(activeSignals(snap({ failedChecks: ["b"] }), null, ["ready to merge"])).toEqual({});
     expect(activeSignals(snap({ failedChecks: ["b"], state: "MERGED" }), null, all)).toEqual({});
+    // A draft is work in progress: only other people's reviews raise anything.
+    const draft = snap({
+      draft: true,
+      failedChecks: ["build"],
+      mergeable: "CONFLICTING",
+      changesRequestedBy: ["bob@x"],
+      commentCount: 4,
+    });
+    expect(Object.keys(activeSignals(draft, snap({ draft: true }), all)).sort()).toEqual([
+      "changes requested",
+      "new review comments",
+    ]);
   });
 
   it("parses PR targets and check rollups", () => {

@@ -79,6 +79,7 @@ function savePr(
   state: string,
   head = "h1",
   active: Record<string, string> = {},
+  draft = false,
 ) {
   ax.saveStewardPr(
     {
@@ -99,7 +100,7 @@ function savePr(
         files: [],
         baseChangedFiles: null,
         daysWithoutReviewer: null,
-        draft: false,
+        draft,
         mergeable: "MERGEABLE",
         mergeState: "CLEAN",
         reviewDecision: "",
@@ -890,5 +891,41 @@ describe("the owner's API", () => {
     } finally {
       await server.close();
     }
+  });
+});
+
+describe("work in progress (rule 11)", () => {
+  const run = (out: unknown) =>
+    applyDecision(ax, ax.startStewardWake({ trigger: "owner" }, steward), parse(out), []);
+
+  it("marks drafts and wip topics in the prompt and tells stage 2 to leave them be", () => {
+    ax.addLink("alpha", { kind: "pr", target: "acme/app#12" }, owner);
+    savePr("acme/app", 12, "OPEN", "h1", {}, true);
+    ax.setTopicStatus("alpha", "review", owner);
+    const w = ax.startStewardWake({ trigger: "owner" }, steward);
+    const p = decidePrompt(buildDecideInput(ax, { wake: w, now: now(), tidied: [] }));
+    expect(p).toMatch(/PR acme\/app#12 "A PR": OPEN \(draft: work in progress, rule 11\)/);
+    expect(p).toMatch(/11\. Work in progress is the owner's/);
+    expect(p).toMatch(/that a PR is a draft or not ready/);
+  });
+
+  it("drops a model finding about a draft PR unless someone else reviewed it", () => {
+    savePr("acme/app", 12, "OPEN", "h1", {}, true);
+    savePr("acme/app", 13, "OPEN", "h1", {}, false);
+    const r = run({
+      ...QUIET_DECISION,
+      findings: [
+        finding({ title: "PR 12 is still a draft", signal: "draft", ref: "acme/app#12" }),
+        finding({ title: "CI failed on 12", signal: "ci failed", ref: "acme/app#12" }),
+        finding({
+          title: "Bob asked for changes",
+          signal: "changes requested",
+          ref: "acme/app#12",
+        }),
+        finding({ title: "CI failed on 13", signal: "ci failed", ref: "acme/app#13" }),
+      ],
+    });
+    expect(r.created.map((i) => i.title)).toEqual(["Bob asked for changes", "CI failed on 13"]);
+    expect(r.problems.join(" ")).toMatch(/acme\/app#12 is a draft/);
   });
 });

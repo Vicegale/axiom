@@ -497,6 +497,45 @@ describe("Steward edits its items (SF1)", () => {
     expect(() => ax.stewardReviseItem(f.id, { title: "x" }, steward)).toThrow(/dismissed/);
   });
 
+  it("ages out info findings no wake has raised or refreshed for the given days, quietly", () => {
+    const { ax, clock } = makeAxiom();
+    ax.createTopic({ slug: "t", title: "T" }, owner);
+    const old = ax.recordStewardFinding({ topic: "t", level: "info", title: "Old news" }, steward);
+    const kept = ax.recordStewardFinding(
+      { topic: "t", level: "info", title: "Refreshed news" },
+      steward,
+    );
+    const loud = ax.recordStewardFinding(
+      { topic: "t", level: "attention", title: "Loud" },
+      steward,
+    );
+    const withFix = ax.recordStewardFinding({ topic: "t", level: "info", title: "Fix" }, steward);
+    ax.addStewardItem(
+      { kind: "suggestion", title: "fix branch", parentItemId: withFix.id },
+      steward,
+    );
+    clock.advanceDays(2);
+    const w = ax.startStewardWake({ trigger: "owner" }, steward);
+    ax.refreshStewardFinding(
+      kept.id,
+      { wakeId: w.id, level: "info", title: "Refreshed news" },
+      steward,
+    );
+    clock.advanceDays(1.5);
+    const entries = ax.listEntries("t").length;
+    expect(() => ax.stewardAgeOutInfo(3, { kind: "agent" })).toThrow(/agent/);
+    const gone = ax.stewardAgeOutInfo(3, steward);
+    expect(gone.map((i) => i.id)).toEqual([old.id]);
+    expect(gone[0]).toMatchObject({
+      state: "resolved",
+      resolution: "Aged out of Good to know after 3 days.",
+    });
+    expect(ax.listEntries("t")).toHaveLength(entries);
+    const open = ax.listStewardItems({ state: "open" }).map((i) => i.id);
+    expect(open).toEqual(expect.arrayContaining([kept.id, loud.id, withFix.id]));
+    expect(ax.stewardAgeOutInfo(3, steward)).toEqual([]);
+  });
+
   it("resolves an open item with a reason and a history note; the subject is not raised again", () => {
     const { ax } = makeAxiom();
     ax.createTopic({ slug: "t", title: "T" }, owner);

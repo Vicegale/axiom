@@ -132,6 +132,29 @@ describe("the Steward page", () => {
     );
   });
 
+  it("keeps Good to know to one line an item: the body opens under the title", async () => {
+    const v = fill();
+    v.info.push(
+      stewardItem({
+        id: 31,
+        kind: "finding",
+        level: "info",
+        title: "Run now spends tokens",
+        body: "Each wake costs about 15k Haiku tokens.",
+      }),
+    );
+    start();
+    const know = await screen.findByRole("region", { name: "Good to know" });
+    const fold = within(know).getByRole("button", { name: "Run now spends tokens" });
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(within(know).queryByText(/15k Haiku/)).toBeNull();
+    fireEvent.click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    expect(within(know).getByText(/15k Haiku/)).toBeTruthy();
+    // A finding without a body has nothing to open.
+    expect(within(know).queryByRole("button", { name: "Moved Alpha to done" })).toBeNull();
+  });
+
   it("is accessible", async () => {
     fill();
     start();

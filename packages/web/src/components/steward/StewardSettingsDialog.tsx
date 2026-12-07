@@ -361,6 +361,16 @@ export function StewardSettingsDialog({
                 onChange={(e) => setD({ ...d, wakeIntervalMin: Number(e.target.value) })}
               />
             </label>
+            <label className="st-set-field">
+              <span>Keep Good to know (days)</span>
+              <input
+                type="number"
+                min={1}
+                max={60}
+                value={d.goodToKnowDays}
+                onChange={(e) => setD({ ...d, goodToKnowDays: Number(e.target.value) })}
+              />
+            </label>
           </div>
           <fieldset className="st-set-checks">
             <legend className="sr-only">Days</legend>

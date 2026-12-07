@@ -3797,6 +3797,31 @@ export class Axiom {
   }
 
   /**
+   * Good to know is news, not a record (03, Decisions 2026-12-07): an open info finding that no
+   * wake has raised or refreshed for `days` is resolved as aged out. Quietly: no history note, as
+   * the finding's own entry (if any) stays. One with a prepared fix still waiting is kept. Like any
+   * resolved item, the same subject is not raised again unless it changes.
+   */
+  stewardAgeOutInfo(days: number, actor: Actor): StewardItem[] {
+    this.stewardWriter(actor, "age out Steward items");
+    const cutoff = new Date(this.clock().getTime() - days * 86_400_000).toISOString();
+    return this.tx(() => {
+      const ids = this.all<{ id: number }>(
+        `SELECT i.id FROM steward_item i LEFT JOIN steward_wake w ON w.id = i.wake_id
+          WHERE i.kind = 'finding' AND i.state = 'open' AND (i.level = 'info' OR i.level IS NULL)
+            AND MAX(i.created_at, COALESCE(w.started_at, i.created_at)) < ?
+            AND NOT EXISTS (SELECT 1 FROM steward_item s
+                             WHERE s.parent_item_id = i.id AND s.state = 'open')`,
+        cutoff,
+      ).map((r) => r.id);
+      const reason = `Aged out of Good to know after ${days} day${days === 1 ? "" : "s"}.`;
+      return ids.map((id) =>
+        this.updateStewardItem(id, { state: "resolved", resolution: reason }, actor),
+      );
+    });
+  }
+
+  /**
    * The owner answered a question somewhere else (in the chat, or in an answer to another item)
    * and Steward records it on the question (SF1): the item becomes `answered`, keeping the
    * owner's words.

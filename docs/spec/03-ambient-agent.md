@@ -36,6 +36,8 @@ Proactivity comes first: the point is to catch potential issues earlier. Some wo
 
 2026-11-25, owner, on watching PRs: "Yes. I accept your signal list, but since the webhooks might not work, i also want a timed version."
 
+2026-12-07, owner: "The steward is still too intrusive on existing tasks, and spends a lot of effort commenting on random stuff from WIP tasks (i.e. I create a draft PR, and steward complains that I created a draft PR). This isn't proactive." And: "The Good to Know section grows "endlessly". Since it has both a title and a description, the Steward page becomes very scroll-heavy."
+
 ## Decisions
 
 Settled 2026-11-25 by the owner ("Settle it"), with the defaults below accepted and Q37 decided as recommended. The remaining small open parts are answered with these defaults; the build plan is [docs/plan/steward.md](../plan/steward.md).
@@ -54,7 +56,7 @@ Settled 2026-11-25 by the owner ("Settle it"), with the defaults below accepted 
 - 2026-11-25: How Steward runs is picked in Axiom itself, not fixed in this spec (what that means exactly: Q18).
 - 2026-11-25: "Proactive" means the seven properties under "What makes it proactive". Steward is built and judged against them.
 - 2026-11-25: Priorities, in order: **earlier** (lead time over finding it yourself), **less work** (the next step prepared), **fewer slips** (coverage). When they conflict, the earlier one wins.
-- 2026-11-25: When unsure, Steward tells the owner. A false alarm is better than a miss. Staying quiet (property 5) means choosing how loudly to say something, not whether to say it.
+- 2026-11-25: When unsure, Steward tells the owner. A false alarm is better than a miss. Staying quiet (property 5) means choosing how loudly to say something, not whether to say it. Amended 2026-12-07: this is about risks and news the owner cannot see, never about how they work (see "Work in progress is the owner's").
 - 2026-11-25: Steward looks for problems on its own too, beyond the topics' confirmed monitoring targets (amends the decision above that it watches monitoring targets and connectors). Scope: Q23.
 - 2026-11-25: Prepared fixes need a quality bar so they don't pile up as low-value suggestions (owner's concern). What the bar is: Q21.
 - 2026-11-25: The owner controls which model and effort Steward uses, in fine detail, to manage token use on a limited subscription. Granularity and limits: Q22.
@@ -117,6 +119,11 @@ Settled 2026-11-25 by the owner ("Settle it"), with the defaults below accepted 
   - **Item states:** a new state `resolved`: Steward closed the item because it is no longer true or the owner said it is handled, with the reason. It is kept apart from the owner's `dismissed`, and like it, the same subject is not raised again unless it changes.
   - **Decide** sees what the owner said in Steward chats since the look-back point and the items in full. It can update or resolve open items (`itemUpdates`) and set a status the owner asked for (`statusChanges`).
   - **Answers:** answering a question starts a wake for its topic right away (owner's choice over waiting for the next timer wake), coalesced with other waiting requests.
+- 2026-12-07 (owner feedback above; defaults chosen by the agent, open to the owner's amendment):
+  - **Work in progress is the owner's.** A topic in `wip` and a PR marked draft are unfinished on purpose. Steward does not comment on how the owner or their agents go about them: a PR being a draft or not ready, failing or pending checks on a draft, unfinished code, missing tests or docs, branch names, commit size or order, the plan or step order. On work in progress it raises only what someone else did (a review, a comment, a base change that will conflict), a source the owner cannot see, or work about to be lost. Stage 2 gets this as rule 11 and sees drafts and `wip` topics marked as work in progress; stage 1 reports facts, not what is unfinished.
+  - **Drafts in code:** a draft PR raises only `changes requested` and `new review comments` (other people's reviews). `ci failed` and `conflict coming` wait until it is ready for review (`no reviewer` and `ready to merge` already skipped drafts). A model finding whose `ref` is an open draft is dropped unless its signal is one of those two.
+  - **Good to know is news, not a record.** An open info finding that no wake has raised or refreshed for `goodToKnowDays` (setting, default 3, 1–60) is resolved as "aged out", without a history note, Steward on or off; one with a prepared fix waiting stays. Like any resolved item it is not raised again unless its subject changes.
+  - **Good to know is compact:** each item is its title and one meta line; the title opens the body (and a prepared fix) under it. What Steward did (a status change or rebase with Undo) stays visible.
 - 2026-11-25: Its own looking covers, beyond confirmed targets, recent Google Docs (for example daily meeting transcripts) when Claude's connector for them is enabled, alongside the other sources in Q23.
 
 ## What makes it proactive (agreed 2026-11-25)

@@ -130,6 +130,8 @@ export const stewardSettingsSchema = z.strictObject({
   /** Minutes a decide or promoted call may run. Gather has no limit. */
   stageTimeoutMin: z.number().int().positive(),
   memoryCoreTokens: z.number().int().positive(),
+  /** Days an info finding stays in Good to know without being raised again (03, 2026-12-07). */
+  goodToKnowDays: z.number().int().min(1).max(60),
   prSignals: z.array(z.enum(PR_SIGNALS)),
   /** Sources to read: GitHub through `gh`, and the connectors of the machine's Claude Code. */
   sources: z.strictObject({
@@ -160,6 +162,7 @@ export const DEFAULT_STEWARD_SETTINGS: StewardSettings = {
   dailyCaps: { haiku: 5_000_000, sonnet: 1_500_000, opus: 400_000 },
   stageTimeoutMin: 10,
   memoryCoreTokens: 2000,
+  goodToKnowDays: 3,
   prSignals: [...PR_SIGNALS],
   sources: { github: true, slack: true, googleDrive: true, otherConnectors: true },
 };

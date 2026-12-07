@@ -316,6 +316,8 @@ export interface StewardSettings {
   dailyCaps: Record<string, number>;
   stageTimeoutMin: number;
   memoryCoreTokens: number;
+  /** Days an info finding stays in Good to know without being raised again. */
+  goodToKnowDays: number;
   prSignals: string[];
   sources: { github: boolean; slack: boolean; googleDrive: boolean; otherConnectors: boolean };
 }

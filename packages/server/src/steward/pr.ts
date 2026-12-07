@@ -8,6 +8,9 @@ import { describeGhError, GhError, ghJson, runGh } from "./gh.js";
 
 const actor = { kind: "steward" } as const;
 
+/** The only signals a draft PR raises: other people's reviews, which the owner may not see. */
+export const DRAFT_SIGNALS = ["changes requested", "new review comments"] as const;
+
 /** Days an open, non-draft PR may go without a reviewer before "no reviewer" is raised. */
 export const NO_REVIEWER_DAYS = 3;
 const DAY_MS = 86_400_000;
@@ -258,7 +261,10 @@ export function activeSignals(
 ): Record<string, string> {
   const out: Record<string, string> = {};
   if (cur.state !== "OPEN") return out;
-  const on = (s: PrSignalName) => enabled.includes(s);
+  // A draft is work in progress (03, Decisions 2026-12-07): only people talking to the owner
+  // count there; failing checks or a coming conflict are the owner's business until it is ready.
+  const on = (s: PrSignalName) =>
+    enabled.includes(s) && (!cur.draft || (DRAFT_SIGNALS as readonly string[]).includes(s));
   if (on("ci failed") && cur.failedChecks.length > 0) {
     out["ci failed"] = `${cur.headOid}:${cur.failedChecks.join(",")}`;
   }
