@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import {
   existsSync,
   lstatSync,
@@ -18,6 +18,11 @@ import type { RemoteReviewTarget } from "@axiom/core";
  * clone per repo and one worktree per head commit, pruned after two days unused. All git settings
  * (hooks off, symlinks off, the credential helper) go through `GIT_CONFIG_*` environment
  * variables, so no config file ever holds them.
+ *
+ * The clone uses the owner's git protocol for the host (`gh`/`glab` `git_protocol`, SSH when
+ * neither says), and falls back to the other protocol when that one fails. SSH runs without a
+ * terminal, so it cannot stop to ask for a passphrase or a host key; the owner's agent, keychain
+ * and `~/.ssh/config` work as usual.
  */
 
 export const CHECKOUT_PRUNE_MS = 2 * 24 * 60 * 60 * 1000;
@@ -33,13 +38,50 @@ export class CheckoutError extends Error {
 export interface RepoCheckoutsOptions {
   /** The folder holding every clone and worktree (`<dir of the Axiom DB>/review/repos`). */
   root: string;
-  /** `gh`, for the GitHub credential helper. */
+  /** `gh`, for the GitHub credential helper and the owner's git protocol on GitHub. */
   ghCli?: string;
+  /** `glab`, for the owner's git protocol on GitLab. */
+  glabCli?: string;
   gitBin?: string;
   timeoutMs?: number;
   now?: () => Date;
-  /** Test seam: the remote to clone from (default `https://<host>/<project>.git`). */
+  /** Test seam: the one remote to clone from (default: see `remoteUrls`). */
   remoteUrl?: (t: RemoteReviewTarget) => string;
+  /** Test seam: the remotes to try, in order (default: the owner's protocol first, then the other). */
+  remoteUrls?: (t: RemoteReviewTarget) => string[] | Promise<string[]>;
+  /** Test seam: the owner's git protocol for a host (default: asks `gh` or `glab`). */
+  gitProtocol?: (t: RemoteReviewTarget) => Promise<GitProtocol | null>;
+}
+
+export type GitProtocol = "ssh" | "https";
+
+export function httpsUrl(t: RemoteReviewTarget): string {
+  return `https://${t.host}/${t.project}.git`;
+}
+
+export function sshUrl(t: RemoteReviewTarget): string {
+  return `git@${t.host}:${t.project}.git`;
+}
+
+/** `git_protocol` from `gh` or `glab` for the target's host; null when the CLI is missing or says nothing useful. */
+export function cliGitProtocol(
+  t: RemoteReviewTarget,
+  cli: { gh?: string; glab?: string } = {},
+): Promise<GitProtocol | null> {
+  const bin = t.platform === "github" ? (cli.gh ?? "gh") : (cli.glab ?? "glab");
+  return new Promise((done) => {
+    execFile(
+      bin,
+      ["config", "get", "git_protocol", "-h", t.host],
+      { timeout: 5000, encoding: "utf8" },
+      (err, stdout) => {
+        const v = String(stdout ?? "")
+          .trim()
+          .toLowerCase();
+        done(!err && (v === "ssh" || v === "https") ? v : null);
+      },
+    );
+  });
 }
 
 /** A name for the repo that is safe as a folder name and cannot collide between hosts. */
@@ -69,8 +111,14 @@ export class RepoCheckouts {
     return this.o.root;
   }
 
-  private remote(t: RemoteReviewTarget): string {
-    return this.o.remoteUrl ? this.o.remoteUrl(t) : `https://${t.host}/${t.project}.git`;
+  /** The remotes to clone from, best first: the owner's protocol for the host, then the other. */
+  async remotes(t: RemoteReviewTarget): Promise<string[]> {
+    if (this.o.remoteUrls) return this.o.remoteUrls(t);
+    if (this.o.remoteUrl) return [this.o.remoteUrl(t)];
+    const proto = await (this.o.gitProtocol
+      ? this.o.gitProtocol(t)
+      : cliGitProtocol(t, { gh: this.o.ghCli, glab: this.o.glabCli }));
+    return proto === "https" ? [httpsUrl(t), sshUrl(t)] : [sshUrl(t), httpsUrl(t)];
   }
 
   /** The environment of every git call: no prompts, no hooks, no symlinks, no LFS smudge, credentials from `gh` on GitHub. */
@@ -80,6 +128,8 @@ export class RepoCheckouts {
       if (k.startsWith("GIT_CONFIG_") || k === "GIT_ASKPASS" || k === "SSH_ASKPASS") continue;
       env[k] = v;
     }
+    // No passphrase or host-key prompts: git runs in a session of its own with no terminal.
+    env.SSH_ASKPASS_REQUIRE = "never";
     const config: Array<[string, string]> = [
       ["core.hooksPath", "/dev/null"],
       ["core.symlinks", "false"],
@@ -110,15 +160,23 @@ export class RepoCheckouts {
     extraEnv?: NodeJS.ProcessEnv,
   ): Promise<GitRun> {
     return new Promise((resolveRun, reject) => {
+      // `detached`: a session of its own with no controlling terminal, so ssh cannot prompt.
       const child = spawn(this.git, args, {
         cwd,
         env: { ...this.gitEnv(t), ...extraEnv },
         stdio: ["ignore", "pipe", "pipe"],
+        detached: true,
       });
       let stdout = "";
       let stderr = "";
       const timer = setTimeout(() => {
-        child.kill("SIGKILL");
+        // The whole group: git and the ssh it started.
+        try {
+          if (child.pid) process.kill(-child.pid, "SIGKILL");
+          else child.kill("SIGKILL");
+        } catch {
+          child.kill("SIGKILL");
+        }
         reject(new CheckoutError(`git ${args[0]} timed out after ${this.timeoutMs / 1000} s`));
       }, this.timeoutMs);
       child.stdout.on("data", (d: Buffer) => {
@@ -184,29 +242,17 @@ export class RepoCheckouts {
         return wt;
       }
       try {
-        if (!existsSync(join(bare, "HEAD"))) {
-          rmSync(bare, { recursive: true, force: true });
-          await this.must(
-            [
-              "clone",
-              "--bare",
-              "--filter=blob:none",
-              "--depth",
-              "1",
-              "--no-tags",
-              "--single-branch",
-              this.remote(t),
-              bare,
-            ],
-            repoDir,
-            t,
-          );
-        }
-        if (!(await this.hasCommit(bare, sha))) await this.fetchHead(t, bare, sha);
-        // A stale folder from a failed earlier attempt would make `worktree add` refuse.
-        rmSync(wt, { recursive: true, force: true });
-        await this.run(["worktree", "prune"], bare, t);
-        await this.must(["worktree", "add", "--detach", wt, sha], bare, t);
+        const urls = await this.remotes(t);
+        if (!existsSync(join(bare, "HEAD"))) await this.clone(t, urls, repoDir, bare);
+        // The fetch and the checkout (which fetches blobs lazily) both talk to `origin`: when that
+        // fails, try the other remotes (an older clone may hold a URL the owner cannot use).
+        await this.withOrigin(bare, urls, async () => {
+          if (!(await this.hasCommit(bare, sha))) await this.fetchHead(t, bare, sha);
+          // A stale folder from a failed earlier attempt would make `worktree add` refuse.
+          rmSync(wt, { recursive: true, force: true });
+          await this.run(["worktree", "prune"], bare, t);
+          await this.must(["worktree", "add", "--detach", wt, sha], bare, t);
+        });
       } catch (e) {
         throw this.explain(t, e);
       }
@@ -214,6 +260,63 @@ export class RepoCheckouts {
       await this.prune();
       return wt;
     });
+  }
+
+  /** A blob-less bare clone from the first remote that works. */
+  private async clone(
+    t: RemoteReviewTarget,
+    urls: string[],
+    repoDir: string,
+    bare: string,
+  ): Promise<void> {
+    const errors: string[] = [];
+    for (const url of urls) {
+      rmSync(bare, { recursive: true, force: true });
+      try {
+        await this.must(
+          [
+            "clone",
+            "--bare",
+            "--filter=blob:none",
+            "--depth",
+            "1",
+            "--no-tags",
+            "--single-branch",
+            url,
+            bare,
+          ],
+          repoDir,
+          t,
+        );
+        return;
+      } catch (e) {
+        errors.push(urls.length > 1 ? `${url}: ${messageOf(e)}` : messageOf(e));
+      }
+    }
+    rmSync(bare, { recursive: true, force: true });
+    throw new CheckoutError(errors.join("; "));
+  }
+
+  /** Runs `fn`; when it fails, points `origin` at each other remote in turn and runs it again. */
+  private async withOrigin(bare: string, urls: string[], fn: () => Promise<void>): Promise<void> {
+    const current = (await this.run(["remote", "get-url", "origin"], bare)).stdout.trim();
+    try {
+      return await fn();
+    } catch (first) {
+      const others = urls.filter((u) => u !== current);
+      if (others.length === 0) throw first;
+      const errors = [`${current}: ${messageOf(first)}`];
+      for (const url of others) {
+        await this.must(["remote", "set-url", "origin", url], bare);
+        try {
+          return await fn();
+        } catch (e) {
+          errors.push(`${url}: ${messageOf(e)}`);
+        }
+      }
+      await this.run(["remote", "set-url", "origin", current], bare);
+      throw new CheckoutError(errors.join("; "));
+    }
   }
 
   private async hasCommit(bare: string, sha: string): Promise<boolean> {
@@ -324,6 +427,10 @@ export class RepoCheckouts {
     await this.run(["clean", "-fdxq"], worktree);
     return true;
   }
+}
+
+function messageOf(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
 }
 
 /** True when `path` names a regular file inside `root` (not through a link, not in `.git`). */

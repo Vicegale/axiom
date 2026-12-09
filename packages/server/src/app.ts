@@ -101,7 +101,7 @@ export interface AppContext {
   reviewPlatformFor?: ConstructorParameters<typeof ReviewService>[0]["platformFor"];
   /** Test seam: a repo's open PRs on the Review page's Repos tab. */
   reviewOpenPrLister?: ConstructorParameters<typeof ReviewService>[0]["openPrLister"];
-  /** Test seam: where question checkouts clone from (default `https://<host>/<project>.git`). */
+  /** Test seam: where question checkouts clone from (default: the owner's git protocol, then the other). */
   reviewRemoteUrl?: ConstructorParameters<typeof RepoCheckouts>[0]["remoteUrl"];
 }
 
@@ -1244,6 +1244,7 @@ export function createApp(ctx: AppContext): Hono {
   const reviewCheckouts = new RepoCheckouts({
     root: reviewRoot,
     ghCli: ctx.ghCli ?? findGh(),
+    glabCli: ctx.glabCli ?? findGlab(),
     remoteUrl: ctx.reviewRemoteUrl,
   });
   const reviewQuestions = new ReviewQuestions({

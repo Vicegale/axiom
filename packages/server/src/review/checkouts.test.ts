@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseReviewTarget } from "@axiom/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CHECKOUT_PRUNE_MS, isFileInside, RepoCheckouts } from "./checkouts.js";
+import { CHECKOUT_PRUNE_MS, cliGitProtocol, isFileInside, RepoCheckouts } from "./checkouts.js";
 import { checkAnswer } from "./question-check.js";
 import { type Fixture, git, gitRefusingById, makeRemote } from "./test-repo.js";
 
@@ -121,6 +121,7 @@ describe("RepoCheckouts", () => {
       "!'/opt/my tools/gh' auth git-credential",
     ]);
     expect(env.GIT_TERMINAL_PROMPT).toBe("0");
+    expect(env.SSH_ASKPASS_REQUIRE).toBe("never");
     expect(env.GIT_LFS_SKIP_SMUDGE).toBe("1");
     // GitLab gets no helper of its own.
     const gl = c.gitEnv(target("gitlab:gitlab.com/g/p!1"));
@@ -131,6 +132,88 @@ describe("RepoCheckouts", () => {
       const text = readFileSync(f, "utf8");
       expect(text).not.toMatch(/hooksPath|credential|symlinks/);
     }
+  });
+
+  it("clones over the owner's protocol first: SSH unless gh or glab says https", async () => {
+    const order = (proto: "ssh" | "https" | null) =>
+      new RepoCheckouts({ root: join(dir, "repos"), gitProtocol: async () => proto }).remotes(
+        target("github:acme/app#12"),
+      );
+    expect(await order("ssh")).toEqual([
+      "git@github.com:acme/app.git",
+      "https://github.com/acme/app.git",
+    ]);
+    expect(await order(null)).toEqual([
+      "git@github.com:acme/app.git",
+      "https://github.com/acme/app.git",
+    ]);
+    expect(await order("https")).toEqual([
+      "https://github.com/acme/app.git",
+      "git@github.com:acme/app.git",
+    ]);
+    const gl = await new RepoCheckouts({
+      root: join(dir, "repos"),
+      gitProtocol: async () => "ssh",
+    }).remotes(target("gitlab:git.example.com/g/sub/p!1"));
+    expect(gl[0]).toBe("git@git.example.com:g/sub/p.git");
+  });
+
+  it("reads git_protocol for the host from gh or glab", async () => {
+    const fake = (name: string, out: string) => {
+      const p = join(dir, name);
+      writeFileSync(p, `#!/bin/sh\necho "$*" > ${join(dir, `${name}.args`)}\necho ${out}\n`);
+      execFileSync("chmod", ["+x", p]);
+      return p;
+    };
+    const gh = fake("gh", "ssh");
+    expect(await cliGitProtocol(target("github:acme/app#12"), { gh })).toBe("ssh");
+    expect(readFileSync(join(dir, "gh.args"), "utf8").trim()).toBe(
+      "config get git_protocol -h github.com",
+    );
+    const glab = fake("glab", "HTTPS");
+    expect(await cliGitProtocol(target("gitlab:git.example.com/g/p!1"), { glab })).toBe("https");
+    expect(await cliGitProtocol(target("github:acme/app#12"), { gh: fake("gh2", "weird") })).toBe(
+      null,
+    );
+    expect(
+      await cliGitProtocol(target("github:acme/app#12"), { gh: join(dir, "missing-gh") }),
+    ).toBe(null);
+  });
+
+  it("falls back to the next remote when the first cannot be cloned", async () => {
+    const c = make({
+      remoteUrl: undefined,
+      remoteUrls: () => [`file://${join(dir, "missing.git")}`, remote.url],
+    });
+    const wt = await c.ensure(target(), remote.main);
+    expect(readFileSync(join(wt, "src/a.ts"), "utf8")).toContain("b = 2");
+    const slug = readdirSync(join(dir, "repos"))[0] as string;
+    expect(git(join(dir, "repos", slug, "repo.git"), "remote", "get-url", "origin")).toBe(
+      remote.url,
+    );
+  });
+
+  it("names every remote it tried when none can be cloned", async () => {
+    const c = make({
+      remoteUrl: undefined,
+      remoteUrls: () => [`file://${join(dir, "a.git")}`, `file://${join(dir, "b.git")}`],
+    });
+    await expect(c.ensure(target(), remote.main)).rejects.toThrow(/a\.git: .*; .*b\.git: /);
+  });
+
+  it("moves an older clone's origin to a remote that works", async () => {
+    const urls = [remote.url];
+    const c = make({ remoteUrl: undefined, remoteUrls: () => urls });
+    await c.ensure(target(), remote.main);
+    const slug = readdirSync(join(dir, "repos"))[0] as string;
+    const bare = join(dir, "repos", slug, "repo.git");
+    // As if cloned earlier over a protocol the owner cannot use.
+    const broken = `file://${join(dir, "gone.git")}`;
+    git(bare, "remote", "set-url", "origin", broken);
+    urls.unshift(broken);
+    const wt = await c.ensure(target(), remote.pr);
+    expect(readFileSync(join(wt, "src/a.ts"), "utf8")).toContain("c = 4");
+    expect(git(bare, "remote", "get-url", "origin")).toBe(remote.url);
   });
 
   it("runs no hooks and writes no symlinks in the worktree", async () => {
